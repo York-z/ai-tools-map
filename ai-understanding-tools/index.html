@@ -1,0 +1,1525 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>理解翻译与大模型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f4f6; --panel:#ffffff; --panel2:#e9ecf4; --ink:#161a24; --mut:#4d5468;
+  --line:#d6dae6; --accent:#3155b5; --accent-ink:#ffffff; --warn:#9a4a08; --warnbg:#fdf3e3;
+  --chip:#ffffff; --mark:#ffe58a; --mark-ink:#161a24;
+  --cn:#b23c08; --cn-line:#e8a37c; --gl:#1d4ed8; --gl-line:#93c5fd;
+  --shadow:0 1px 2px rgba(20,30,60,.06),0 8px 24px rgba(20,30,60,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0f1117;--panel:#181b24;--panel2:#20242f;--ink:#eceef5;--mut:#b4bbcc;--line:#2c3140;
+  --accent:#8aa8ff;--accent-ink:#0b1530;--warn:#f0b269;--warnbg:#2a2113;--chip:#1c202b;
+  --mark:#8a6d1a;--mark-ink:#fff7dd;--cn:#fda27a;--cn-line:#8a4b2a;--gl:#93c5fd;--gl-line:#33507e;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.25);}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.7;
+  font-family:"Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px}
+mark{background:var(--mark);color:var(--mark-ink);border-radius:3px;padding:0 1px}
+
+/* ===== 顶部 sticky：一行 ===== */
+.topbar{position:sticky;top:0;z-index:50;background:var(--bg);border-bottom:1px solid var(--line);
+  box-shadow:0 6px 18px rgba(20,30,60,.06)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:8px 16px}
+.navrow{display:flex;gap:8px;align-items:stretch}
+.searchbox{flex:1 1 auto;display:flex;align-items:center;gap:8px;background:var(--panel);
+  border:1.5px solid var(--line);border-radius:12px;padding:0 6px 0 12px;min-width:0}
+.searchbox:focus-within{border-color:var(--accent)}
+.searchbox svg{flex:none;color:var(--mut)}
+.searchbox input{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);
+  font-size:16px;height:44px;padding:0;outline:none}
+.searchbox input::placeholder{color:var(--mut)}
+#clearX{flex:none;border:0;background:var(--panel2);color:var(--ink);width:34px;height:34px;
+  border-radius:9px;font-size:16px;line-height:1;display:none}
+.btn{flex:none;border:1.5px solid var(--line);background:var(--chip);color:var(--ink);
+  border-radius:12px;padding:0 16px;min-height:44px;font-size:14.5px;font-weight:700;white-space:nowrap}
+.btn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:disabled{opacity:.45;cursor:default}
+#backBtn{padding:0 14px}
+.viewtitle{flex:1;min-width:0;display:flex;align-items:center;gap:9px;font-size:17px;font-weight:900;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.viewtitle .cnt{font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:400;color:var(--mut);
+  background:var(--panel2);border-radius:999px;padding:2px 9px;flex:none}
+.filterpanel{display:none;gap:8px;margin-top:8px;align-items:stretch}
+.filterpanel.show{display:flex}
+.seg{display:flex;flex:1;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--chip)}
+.seg button{flex:1;border:0;background:transparent;color:var(--mut);padding:0 4px;min-height:44px;
+  font-size:14px;white-space:nowrap;min-width:0}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+
+/* ===== 布局：桌面左栏 + 右侧视图 ===== */
+.shell{max-width:1180px;margin:0 auto;padding:18px 16px 64px}
+.sidebar{display:none}
+@media(min-width:900px){
+  .shell{display:grid;grid-template-columns:248px minmax(0,1fr);gap:28px;align-items:start}
+  .sidebar{display:block;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow-y:auto;
+    padding-right:4px;scrollbar-width:thin}
+}
+.side-group{font-size:12px;font-weight:700;color:var(--mut);letter-spacing:.08em;margin:16px 0 6px}
+.side-group:first-child{margin-top:0}
+.side-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;
+  color:var(--ink);border-radius:10px;padding:8px 10px;font-size:14.5px;line-height:1.4}
+.side-item:hover{background:var(--panel2)}
+.side-item.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.side-item .dot{width:9px;height:9px;border-radius:3px;flex:none}
+.side-item .cnt{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--mut);flex:none}
+.side-item.on .cnt{color:inherit;opacity:.85}
+.dot{width:11px;height:11px;border-radius:3px;flex:none}
+
+/* ===== 首页 ===== */
+.kicker{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.14em;color:var(--accent);font-weight:600}
+h1{font-size:clamp(27px,5vw,40px);line-height:1.15;margin:8px 0 10px;font-weight:900}
+.lede{font-size:16.5px;line-height:1.75;color:var(--mut);max-width:880px;margin:0}
+.lede b{color:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.meta span{font-family:"IBM Plex Mono",monospace;font-size:12.5px;border:1px solid var(--line);
+  background:var(--panel);border-radius:999px;padding:6px 11px;color:var(--mut)}
+.meta a{font-size:14px;border:1.5px solid var(--accent);background:var(--accent);color:var(--accent-ink);
+  border-radius:999px;padding:8px 14px;text-decoration:none;font-weight:700;display:inline-flex;align-items:center;min-height:38px}
+.legend{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;margin-top:12px;max-width:880px}
+.legend .tag{flex:none;margin-top:2px}
+.legend p{margin:0;font-size:13.5px;line-height:1.65;color:var(--mut)}
+.grouphead{font-size:13px;font-weight:700;color:var(--mut);letter-spacing:.08em;margin:22px 0 8px}
+.entries{display:flex;flex-direction:column;gap:8px}
+@media(min-width:900px){.entries{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
+.entry{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--ink);box-shadow:var(--shadow);min-width:0}
+.entry:hover{border-color:var(--accent)}
+.entry .emain{flex:1;min-width:0}
+.entry b{display:block;font-size:16px;line-height:1.4}
+.entry p{margin:2px 0 0;font-size:13.5px;line-height:1.5;color:var(--mut);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry .cnt{flex:none;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--mut);
+  background:var(--panel2);border-radius:999px;padding:2px 9px}
+.entry .chev{flex:none;color:var(--mut);font-size:18px;line-height:1}
+@media(max-width:640px){
+  .topbar-in{padding:6px 16px}
+  .shell{padding:8px 16px 48px}
+  .kicker{font-size:11.5px}
+  h1{font-size:24px;margin:3px 0 5px}
+  .lede{font-size:14px;line-height:1.5}
+  .meta{margin-top:7px;gap:6px;flex-wrap:nowrap}
+  .meta a{min-height:34px;padding:5px 12px;font-size:13px;white-space:nowrap}
+  .meta span{font-size:11.5px;padding:5px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .meta .price-meta{display:none}
+  .grouphead{margin:10px 0 4px;font-size:12px}
+  .entries{gap:4px}
+  .entry{padding:4px 12px;min-height:44px;gap:9px;border-radius:12px}
+  .entry b{font-size:15px;line-height:1.2}
+  .entry p{font-size:12px;line-height:1.25;margin-top:1px}
+  .seg button{font-size:13px}
+  .btn{padding:0 13px}
+}
+
+/* ===== 类目 / 搜索 / 专题视图 ===== */
+h2{font-size:22px;margin:0;font-weight:900;line-height:1.35}
+.sub{color:var(--mut);font-size:15px;line-height:1.75;margin:7px 0 14px;max-width:880px}
+.catdesc{color:var(--mut);font-size:15px;line-height:1.75;margin:2px 0 14px;max-width:880px}
+.toolbar{display:flex;gap:8px;align-items:stretch;margin:0 0 8px;flex-wrap:wrap}
+.toolbar .seg{flex:1 1 320px}
+.qchip{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--accent);color:var(--accent);
+  background:transparent;border-radius:999px;padding:0 8px 0 14px;min-height:44px;font-size:14px;font-weight:700}
+.qchip .x{background:var(--panel2);border-radius:50%;width:26px;height:26px;line-height:26px;text-align:center;color:var(--ink)}
+.statusline{font-size:14px;color:var(--mut);margin:0 0 14px;line-height:1.6}
+.statusline b{color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(262px,1fr));gap:14px}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:var(--shadow)}
+.card.hot{border-color:var(--accent);border-width:1.5px}
+.card .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.card h3{margin:0;font-size:18px;line-height:1.45}
+.tags{display:flex;gap:5px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.tag{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.tag.hot-tag{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.tag.cn{color:var(--cn);border-color:var(--cn-line)}
+.tag.global{color:var(--gl);border-color:var(--gl-line)}
+.tag.oss{color:var(--accent);border-color:var(--accent)}
+.card .pos{font-size:16px;line-height:1.7;margin:9px 0 0}
+.card .row{font-size:16px;line-height:1.7;margin-top:10px}
+.card .row .lab{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;
+  margin-right:7px;vertical-align:1px;background:var(--panel2);color:var(--mut)}
+.card .row.warn .lab{background:var(--warnbg);color:var(--warn)}
+.showall{display:block;width:100%;margin-top:14px;border:1.5px solid var(--accent);background:transparent;
+  color:var(--accent);border-radius:12px;min-height:48px;font-size:15px;font-weight:700}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:30px 20px;text-align:center;
+  color:var(--mut);font-size:15.5px;line-height:1.8}
+.empty button{margin-top:12px;border:0;background:var(--accent);color:var(--accent-ink);
+  border-radius:10px;padding:0 20px;min-height:44px;font-weight:700;font-size:15px}
+.hitgroup{margin-top:26px}
+.hitgroup:first-of-type{margin-top:6px}
+.hithead{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:transparent;
+  color:var(--ink);padding:6px 0;min-height:44px}
+.hithead b{font-size:17px}
+.hithead .cnt{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--mut);
+  background:var(--panel2);border-radius:999px;padding:2px 9px}
+.hithead .go{margin-left:auto;color:var(--accent);font-size:13.5px;font-weight:700;flex:none}
+
+/* LLM 表格 */
+h3.subh{font-size:18px;margin:24px 0 4px}
+h3.subh:first-child{margin-top:4px}
+.subh-note{color:var(--mut);font-size:14.5px;margin:0 0 10px;line-height:1.7}
+.mtable{width:100%;border-collapse:collapse;font-size:14.5px;line-height:1.65}
+.mtable th{text-align:left;font-size:12.5px;color:var(--mut);border-bottom:1.5px solid var(--line);padding:7px 8px;white-space:nowrap}
+.mtable td{border-bottom:1px solid var(--line);padding:10px 8px;vertical-align:top}
+.mtable td:first-child{font-weight:700;min-width:150px;font-size:15.5px}
+.mtable .vend{color:var(--mut);font-weight:400;font-size:13px;display:block;margin-top:3px}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;margin-left:4px}
+.pill.cn{color:var(--cn);border-color:var(--cn-line)}
+.pill.global{color:var(--gl);border-color:var(--gl-line)}
+.pill.oss{color:var(--accent);border-color:var(--accent)}
+.verdict{margin-top:20px;background:var(--panel2);border-radius:12px;padding:16px 18px;font-size:15px;line-height:1.85}
+.verdict b{color:var(--accent)}
+.badge{display:inline-block;background:var(--accent);color:var(--accent-ink);font-size:12.5px;font-weight:700;
+  border-radius:999px;padding:3px 10px;vertical-align:3px;margin-left:8px;white-space:nowrap}
+@media(max-width:760px){
+  .mtable thead{display:none}
+  .mtable,.mtable tbody,.mtable tr,.mtable td{display:block;width:100%}
+  .mtable tr{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px;background:var(--panel)}
+  .mtable td{border:0;padding:4px 0;font-size:15px;line-height:1.65}
+  .mtable td:first-child{font-size:18px;padding-bottom:6px;min-width:0}
+  .mtable td[data-l]::before{content:attr(data-l);display:block;font-size:12px;font-weight:700;
+    color:var(--mut);letter-spacing:.06em;margin-bottom:1px}
+}
+
+/* 专题视图 */
+.decide{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+@media(max-width:640px){.decide{grid-template-columns:1fr}}
+.decide button{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:14px 16px;color:var(--ink);box-shadow:var(--shadow)}
+.decide button:hover{border-color:var(--accent)}
+.decide b{display:block;font-size:15.5px;line-height:1.5;margin-bottom:4px}
+.decide span{font-size:14.5px;color:var(--mut);line-height:1.65;display:block}
+.decide .go{color:var(--accent);font-weight:700;font-size:13.5px;margin-top:8px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:14px}
+@media(max-width:640px){.steps{grid-template-columns:1fr}}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.step .n{font-family:"IBM Plex Mono",monospace;color:var(--accent);font-weight:600;font-size:12px}
+.step b{display:block;margin:4px 0 5px;font-size:15.5px;line-height:1.5}
+.step p{margin:0;font-size:14.5px;color:var(--mut);line-height:1.7}
+.note{font-size:14.5px;color:var(--mut);line-height:1.8;margin-top:14px}
+.clarify{background:var(--warnbg);border-radius:14px;padding:18px}
+.clarify ul{margin:0;padding-left:19px;line-height:1.85;font-size:15px}
+.clarify li{margin-bottom:6px}
+.clarify b{color:var(--warn)}
+.archive-chips{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 12px}
+.archive-chips button{border:1.5px dashed var(--line);background:transparent;color:var(--mut);
+  border-radius:999px;padding:0 14px;min-height:44px;font-size:13.5px}
+.archive-chips button.on{background:var(--mut);color:var(--bg);border-style:solid;font-weight:700}
+.count{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--mut);margin:0 0 12px}
+.acard{border:1px dashed var(--line);border-radius:14px;padding:18px;background:var(--panel)}
+.acard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.acard h3{margin:0;font-size:16px;line-height:1.45;color:var(--mut)}
+.acard .cat-tag{flex:none;font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.status{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:2px 10px;margin-top:9px;border:1px solid var(--line);color:var(--mut)}
+.status.s-closed{color:#b91c1c;border-color:#e5a3a3}
+.status.s-retired{color:#9a3412;border-color:#e8a37c}
+.status.s-merged{color:#6d28d9;border-color:#c4b5fd}
+.status.s-cooled{color:#7a5b06;border-color:#d9b84a}
+.status.s-research{color:#0369a1;border-color:#7dd3fc}
+@media (prefers-color-scheme:dark){
+  .status.s-closed{color:#fca5a5}.status.s-retired{color:#fdba74}.status.s-merged{color:#c4b5fd}
+  .status.s-cooled{color:#fcd34d}.status.s-research{color:#7dd3fc}}
+.acard .why{font-size:16px;line-height:1.7;margin:9px 0 0;color:var(--mut)}
+.acard .now{font-size:16px;line-height:1.7;margin-top:9px}
+.acard .now .lab{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;
+  margin-right:7px;background:var(--panel2);color:var(--mut)}
+ul.plain{margin:0;padding-left:19px;line-height:1.9;font-size:15px}
+ul.plain li{margin-bottom:7px}
+.changelog .entry2{border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin-top:16px}
+.changelog .entry{border:0;border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin-top:16px;background:transparent;
+  border-radius:0;box-shadow:none;display:block}
+.changelog .entry:first-child{margin-top:2px}
+.changelog .date{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--accent);font-weight:600}
+.changelog p{font-size:15px;line-height:1.85;color:var(--mut);margin:5px 0;white-space:normal;overflow:visible}
+.sources ul{padding-left:19px;line-height:2;font-size:14.5px;margin:0}
+.sources a{color:var(--accent);text-decoration:none;word-break:break-all}
+.sources a:hover{text-decoration:underline}
+#toTop{position:fixed;right:16px;z-index:60;width:48px;height:48px;border-radius:50%;border:1.5px solid var(--line);
+  background:var(--panel);color:var(--accent);font-size:20px;font-weight:900;box-shadow:var(--shadow);
+  bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));display:none}
+#toTop.show{display:block}
+
+/* ===== 视图切换 / 列表 / 对比 ===== */
+.viewbar{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.viewseg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--chip);flex:none}
+.viewseg button{border:0;background:transparent;color:var(--mut);padding:0 20px;min-height:44px;font-size:14.5px;white-space:nowrap}
+.viewseg button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.viewhint{font-size:13.5px;color:var(--mut);line-height:1.5}
+.listwrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.list-row{border-bottom:1px solid var(--line)}
+.list-row:last-child{border-bottom:0}
+.list-head{display:flex;align-items:center;gap:2px;padding:4px 8px 4px 4px}
+.cmp-check{flex:none;width:38px;height:44px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0}
+.cmp-check .box{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);color:transparent;
+  display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;line-height:1;background:var(--panel)}
+.cmp-check.sel .box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;
+  color:var(--ink);text-align:left;padding:6px 2px;min-height:48px}
+.row-txt{display:block;flex:1;min-width:0}
+.row-name{display:flex;align-items:center;gap:6px;min-width:0}
+.row-name b{font-size:15.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.row-name .tag{flex:none;font-size:11px;padding:2px 7px}
+.row-sub{display:block;font-size:13px;color:var(--mut);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.row-chev{flex:none;color:var(--mut);font-size:17px;transition:transform .15s}
+.list-row.open .row-chev{transform:rotate(90deg)}
+.row-detail{padding:2px 16px 14px 48px}
+.row-detail .row{font-size:15px;line-height:1.65;margin-top:7px}
+.row-detail .row .lab{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;
+  margin-right:7px;vertical-align:1px;background:var(--panel2);color:var(--mut)}
+.row-detail .row.warn .lab{background:var(--warnbg);color:var(--warn)}
+.cmp-btn{display:block;width:100%;margin-top:14px;border:1.5px solid var(--line);background:transparent;
+  color:var(--mut);border-radius:11px;min-height:44px;font-size:14px;font-weight:700}
+.cmp-btn.sel{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.mtable .cmp-check{width:34px;height:34px;display:inline-flex;vertical-align:-6px;margin-right:2px}
+#cmpBar{position:fixed;left:12px;right:12px;z-index:70;display:none;align-items:center;gap:10px;
+  background:var(--panel);border:1.5px solid var(--accent);border-radius:16px;padding:10px 12px;
+  box-shadow:0 10px 32px rgba(20,30,60,.22);
+  bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+#cmpBar.show{display:flex}
+@media(min-width:900px){#cmpBar{left:auto;right:24px;width:560px;max-width:calc(100vw - 48px)}}
+#cmpBar .cmp-info{flex:1;min-width:0}
+#cmpBar .cmp-count{font-size:13px;font-weight:900;color:var(--accent);line-height:1.4}
+#cmpBar .cmp-names{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.45}
+#cmpBar .btn{min-height:44px}
+#cmpBar .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+body.cmp-on{padding-bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+body.cmp-on #toTop{bottom:calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.cmp-conclusion{background:var(--panel2);border-radius:14px;padding:16px 18px;font-size:16px;line-height:1.75;margin:0 0 16px}
+.cmp-conclusion b{color:var(--accent)}
+.cmp-legend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+.cmp-legend>span{display:inline-flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);
+  border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:700;max-width:100%}
+.cmp-dot{width:11px;height:11px;border-radius:50%;flex:none}
+.cmp-sec{margin-top:20px}
+.cmp-sec h3{font-size:15px;margin:0 0 8px;color:var(--mut);letter-spacing:.04em}
+.cmp-line{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.cmp-line .cmp-dot{margin-top:7px}
+.cmp-line .cmp-body{flex:1;min-width:0}
+.cmp-line .cmp-who{font-size:13px;font-weight:900;line-height:1.5;overflow-wrap:anywhere}
+.cmp-line .cmp-val{font-size:15.5px;line-height:1.65;overflow-wrap:anywhere}
+.cmp-same{font-size:12px;font-weight:700;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+.cmp-back{display:inline-flex;align-items:center;min-height:44px;border:1.5px solid var(--line);background:var(--chip);
+  color:var(--ink);border-radius:12px;padding:0 16px;font-size:14.5px;font-weight:700;margin:18px 0 4px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="navrow" id="searchRow">
+      <div class="searchbox">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+        <input id="q" type="search" placeholder="搜索全部条目：模型名 / 用途 / 强项 / 注意…" aria-label="全局搜索全部条目" autocomplete="off">
+        <button id="clearX" type="button" aria-label="清除搜索词">✕</button>
+      </div>
+      <button class="btn" id="filterBtn" type="button" aria-expanded="false" aria-controls="filterPanel">筛选 ▾</button>
+    </div>
+    <div class="navrow" id="backRow" style="display:none">
+      <button class="btn" id="backBtn" type="button">← 返回</button>
+      <div class="viewtitle"><span id="viewTitle"></span><span class="cnt" id="viewCnt"></span></div>
+      <button class="btn" id="searchBtn" type="button" aria-label="搜索全部条目">搜索</button>
+    </div>
+    <div class="filterpanel" id="filterPanel"></div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="类目栏"></aside>
+  <main id="view" aria-live="polite"></main>
+</div>
+<div id="cmpBar" role="region" aria-label="对比栏"></div>
+<button id="toTop" type="button" aria-label="回到顶部">↑</button>
+
+<template id="tpl-combo"><p class="sub" style="margin-bottom:0">一套可跑通的最小组合参考：覆盖大脑、本地、听懂、看懂与译通五层，无需装齐全部工具。订阅与否按实际用量与预算决定。</p>
+  <div class="steps">
+    <div class="step"><span class="n">大脑层 · 二选一</span><b>Opus 5.5 或 GPT-6.2 Sol</b><p>日常主力看工具链：长程 Agent 与编码选 Opus 5.5，速度与性价比选 Sol。国内稳态 GLM-5.2、跑量 DeepSeek V4.1-Flash。</p></div>
+    <div class="step"><span class="n">本地层 · 单机</span><b>Qwen4-35B-A3B + Ollama / LM Studio</b><p>24GB 显卡可跑的本地首选，Apache 2.0、1M 上下文。先用封装层验证，真要多人服务再上 vLLM / SGLang。</p></div>
+    <div class="step"><span class="n">听懂层 · 中文</span><b>FunASR / Qwen3-ASR</b><p>中文转写不宜默认 Whisper。字幕流水线工具（WhisperX 等）归生成制作类。</p></div>
+    <div class="step"><span class="n">看懂层 · 文档</span><b>MinerU / Docling / PaddleOCR-VL</b><p>批量 PDF 转 Markdown 三选一：精度 MinerU / PaddleOCR-VL，工程集成与许可证干净选 Docling。</p></div>
+    <div class="step"><span class="n">译通层 · 分工</span><b>DeepL 专业 · Qwen-MT / 豆包低价</b><p>欧洲语言专业文档 DeepL；大批量与术语干预 Qwen-MT，价格优先豆包翻译。LLM 已全面超过传统 NMT。</p></div>
+  </div>
+  <p class="note">判断顺序：先问「这一步是产出还是读懂」，再问「数据能不能上云、要不要本地跑」，最后才比模型强弱。工具订阅前先用免费额度跑真实材料，跑通再付费。</p></template>
+<template id="tpl-clarify"><ul>
+    <li><b>音频转文字叫 ASR</b>（语音识别）。主条目在本图谱；字幕流水线工具归生成制作类。TTS 配音、声音克隆（3–10 秒参考音频零样本克隆已成熟）、音乐生成属于生成制作类。</li>
+    <li><b>OCR 分三梯级</b>：传统引擎（逐字识别）→ 布局解析（版面 / 表格 / 公式）→ 文档 VLM（整页理解输出 Markdown）。低频复杂文档直接问 Gemini / GPT / Claude 也行，批量走 MinerU / Docling / PaddleOCR-VL。</li>
+    <li><b>听音乐、理解音乐内容没有独立主流产品</b>，由音频大模型（Qwen-Omni、Gemini 等）覆盖；和弦级细粒度乐理分析不可靠，不宜用作乐理分析依据。</li>
+    <li><b>Embedding 是海选、Rerank 是终审</b>：向量召回 top-50，重排挑 top-5 给 LLM。换 Embedding 模型 = 全库向量重算，选型前先想清。</li>
+    <li><b>MCP 与 Agent Skills 是协议层</b>，不是某个工具：MCP 已捐 Linux 基金会 Agentic AI Foundation，SKILL.md 跨工具通用——但技能供应链有攻击史，装第三方 Skill 先看来源。</li>
+    <li><b>改名收购频繁</b>：Cursor 已改名 Grok Build（2026-11-30）、Windsurf 改名 Devin、通义灵码改名 Qoder CN、腾讯翻译君已关停迁混元翻译。看旧教程对不上名字，先查本页保留区。</li>
+  </ul></template>
+<template id="tpl-changelog"><div class="entry">
+      <div class="date">2026-12-22 · 新增具身智能（VLA）类目</div>
+      <p>条目：多模态理解之后新增一级类目「具身智能（VLA）」16 条——海外 Gemini Robotics 2.5、π0.5 / π*0.6、GR00T N1.7、Helix 2.5、OpenVLA、SmolVLA、Octo（注曾经主流、降为基线），国内紫东太初 ZDTaichu5.1-4B（2026-12-21 开源）、智元启元 GO-1、银河通用银河星脑 / LDA-1B、星海图 G0 / EFM-1、千寻智能 Spirit v1.5、自变量 WALL-OSS、智平方 AlphaBrain / NeuroVLA、小米 MiMo-Embodied、宇树 UnifoLM（许可标注矛盾，注以原文为准）。重点按图例标准标 3 条：GR00T N1.7、OpenVLA、紫东太初。类目说明写明与生成制作空间世界模型的分工并互链：世界模型模拟预测世界，具身模型感知真实世界并行动。注意字段统一提醒闭源不可复现、无统一基准横比与开源许可分层核对。依据来源：具身大脑路线盘点、VLA 全景对比与紫东太初发布报道，见来源区 2026-12-22 补记。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-22 · 补齐 AI 应用生成平台段</div>
+      <p>条目：Agent 与编程工具类在国内桌面 Agent 六条之后、MCP 协议层之前新增 AI 应用生成平台六条——秒哒（百度）、Lovable、Bolt（StackBlitz）、v0（Vercel）、Replit Agent、扣子 Coze（字节），国内 / 海外标签按来源标、默认不标重点；价格只写量级并注以官网为准，秒哒条目注明与百度搭子的分工。依据来源：秒哒官网（miaoda.cn）、AI app builders 公开横评与 Vibe Coding 工具盘点，见来源区 2026-12-22 补记。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-22 · 补齐国内桌面 Agent 段</div>
+      <p>条目：Agent 与编程工具类通用段新增豆包工作（字节跳动）、WorkBuddy（腾讯云）、千问办公（阿里）、Kimi Work（月之暗面）、百度搭子 DuMate（百度）、AiPy（知道创宇），均国内标签、默认不标重点；价格只写量级并注以官网为准，本地操作均带授权与隔离提示。依据来源：豆包工作官网（doubao.com/work）与国产办公智能体公开横评，见来源区 2026-12-22 补记。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-21 · 视图切换与字段分段对比</div>
+      <p>条目：类目与搜索结果新增「列表 / 卡片」视图切换（手机默认列表，一行一条、点行展开详情；卡片为原低密度卡片）；每条可勾选加入对比（最多 3 个），底部浮动对比栏显示已选并可清空；对比视图改为字段分段（不用表格）：顶部结论句由所选条目现有「最适合 / 强项」字段提炼，下方按字段分段竖排、颜色点区分条目，相同值标注。条目数据未改。依据来源：无（界面功能，结论句基于页面现有字段生成）。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-21 · 重点标签图例</div>
+      <p>条目：首页新增「重点」图例，写明打标标准与依据；重点名单与条目数据未改。依据来源：2026-12-21 公开检索快照（厂商官方发布、横评、聚合清单交叉核对），出处见来源区；后续新增或调整重点按图例标准，并在此记依据。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-21 · 界面优化（类目独立视图）</div>
+      <p>条目：改为类目独立视图——首页为类目入口列表（按板块分组），点类目整屏只显示该类目并带返回按钮，卡片详情默认展开、每类先显示前 15 条；搜索为跨类目分组结果视图，可与筛选叠加；视图状态写入 URL hash，返回键可退回上一视图；桌面端左侧类目栏常驻。依据来源：无。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-21 · 界面优化</div>
+      <p>条目：手机端类目互斥手风琴（默认只展开一类）、每类先显示前 8 条、卡片详情折叠、顶部搜索与类目条瘦身、筛选收进按钮、总览网格压缩、选型速览默认收起。依据来源：无。</p>
+    </div>
+    <div class="entry">
+      <div class="date">2026-12-21 · 界面与导航</div>
+      <p>条目：顶部固定分类导航（类目计数、滚动高亮、点击跳转）；全局搜索跨全部类目（名称 / 定位 / 强项 / 注意，命中展开、无命中类目隐藏、结果计数）；筛选为全部 / 国内 / 海外 / 开源 / 商用注意，可与搜索叠加并一键清空；类目总览、场景入口与选型结论前置；移动端表格转字段卡片；曾经主流保留区、趋势观察、待核实名单、更新日志与来源默认折叠并带计数；回到顶部按钮。依据来源：页面功能说明见各板块标题与筛选控件。</p>
+    </div>
+      <div class="entry">
+    <div class="date">2026-12-21 · 基础库</div>
+    <p>条目：LLM 旗舰（海外 / 国内 / 开源权重 / 编程 Agent 选型）、ASR、OCR 与文档解析、多模态理解、机器翻译、Embedding / Rerank / RAG、Agent 编程工具、本地推理部署、AI 搜索、办公生成、AI 检测与水印；曾经主流条目收录于保留区。价格 / 额度 / 政策按条目记录。依据来源：见下方「来源（2026-12-21 快照）」所列各条链接。</p>
+  </div></template>
+<template id="tpl-sources"><ul>
+    <li>海外旗舰规格与价格（2026-12-14 核对）：<a href="https://www.aidc.work/blog/ai-model-comparison-gemini-gpt-claude-grok-2026-12" target="_blank" rel="noopener">AIDC.work《Gemini、GPT、Claude、Grok 最新模型评比》</a>、<a href="https://www.shiori.ai/blog/gpt-6-3-astra-vs-claude-opus-5-5-vs-gemini-4-comparison" target="_blank" rel="noopener">Shiori《GPT-6.3 Astra vs Claude vs Gemini 4》</a></li>
+    <li>国内旗舰排位与价格：<a href="https://api.turiloop.com/zh/blog/best-chinese-ai-models-2026" target="_blank" rel="noopener">图灵回路《2026 年 12 月国产大模型排位》</a>、<a href="https://aipaopaotang.com/forum-ai-models-tutorial-collection/" target="_blank" rel="noopener">AI泡泡堂《各大模型使用教程汇总（2026年12月版）》</a></li>
+    <li>开源权重许可证与硬件分档：<a href="https://agentscamp.com/guides/comparisons/best-open-source-llms-2026" target="_blank" rel="noopener">AgentsCamp《Best Open-Source LLMs in 2026》</a>、<a href="https://krazimo.com/best-open-weight-models/" target="_blank" rel="noopener">Krazimo《Best Open-Weight Models In 2026》</a></li>
+    <li>中文 ASR 选型：<a href="https://blog.aimake.cc/docs/research/enterprise-open-source-asr-llm-tts-2026" target="_blank" rel="noopener">《2026 企业级开源 ASR、LLM 与 TTS 全景》</a>、<a href="https://www.ruoqijin.com/blog/asr-deep-dive-2025-2026" target="_blank" rel="noopener">Ruoqi Jin《ASR in 2025-2026》</a></li>
+    <li>OCR 与文档解析：<a href="https://vdf.ai/blog/best-local-ocr-models/" target="_blank" rel="noopener">VDF《Best Local OCR Model (2026)》</a>、<a href="https://ocrrouter.ai/blog/best-open-source-ocr" target="_blank" rel="noopener">OCRRouter《Best Open-Source OCR Models in 2026》</a></li>
+    <li>多模态 / 全模态：<a href="https://arxiv.org/pdf/2609.25611v1.pdf" target="_blank" rel="noopener">Qwen3.8-Omni 技术报告（arXiv 2609.25611）</a></li>
+    <li>翻译工具与翻译君停运：<a href="https://www.acmefree.com/posts/free-ai-translation-tools-comparison-2026/" target="_blank" rel="noopener">AcmeFree《翻译君已停运：4 款免费翻译额度总表》（2026-12-03 核验）</a></li>
+    <li>Embedding / Rerank：<a href="https://antarstack.com/blog/best-embedding-models-for-rag" target="_blank" rel="noopener">Antarstack《Best Embedding Models for RAG 2026》</a>、<a href="https://www.hcit.com.cn/guides/rag-reranker-guide/" target="_blank" rel="noopener">硬核IT《RAG 精排怎么选》</a></li>
+    <li>Agent 编程工具与改名：<a href="https://buildjury.com/use-cases/terminal-coding-agents/" target="_blank" rel="noopener">BuildJury《Best CLI coding agents (2026)》（2026-12-14）</a>、<a href="https://www.context.dev/blog/codex-vs-claude-code-vs-opencode-vs-cursor" target="_blank" rel="noopener">Context.dev《Codex vs Claude Code vs OpenCode vs Cursor》</a></li>
+    <li>国内桌面 / 办公 Agent（2026-12-22 补记）：<a href="https://www.doubao.com/work" target="_blank" rel="noopener">豆包工作官网</a>、<a href="https://blog.csdn.net/YZ_WB/article/details/171300193" target="_blank" rel="noopener">CSDN《2026国内AI办公智能体横评：谁在真正替你干活？》</a>、<a href="https://www.agentclaw.net/tutorials/playbook-workbuddy-vs-qianwen-doubao-office/" target="_blank" rel="noopener">AgentClaw《WorkBuddy vs 千问办公 vs 豆包工作怎么选？》</a>、<a href="https://juejin.cn/post/7717597612391759915" target="_blank" rel="noopener">掘金《开源 AI 桌面助手有哪些？》（AiPy）</a></li>
+    <li>AI 应用生成平台（2026-12-22 补记）：<a href="https://www.miaoda.cn/" target="_blank" rel="noopener">秒哒官网（miaoda.cn）</a>、<a href="https://ai-tools-compared.com/articles/lovable-vs-bolt-vs-v0-vs-replit.html" target="_blank" rel="noopener">AI Tools Compared《Lovable vs Bolt vs v0 vs Replit Compared (2026)》</a>、<a href="https://devshot.co/reviews/best-vibe-coding-tools" target="_blank" rel="noopener">Devshot《Best Vibe Coding Tools in 2026》</a></li>
+    <li>具身智能（VLA）（2026-12-22 补记）：<a href="https://blog.csdn.net/shimingwang/article/details/171865866" target="_blank" rel="noopener">CSDN《具身智能路线概述》</a>、<a href="https://www.ithome.com/1/043/688.htm" target="_blank" rel="noopener">IT之家《具身智能四层梯队背后的三维能力标尺》（国内具身大脑盘点）</a>、<a href="https://voxel51.com/blog/vla-models-compared" target="_blank" rel="noopener">Voxel51《2026 VLA Model Comparison: OpenVLA, π0, GR00T, SmolVLA》</a>、<a href="https://news.pedaily.cn/20261221/146004.shtml" target="_blank" rel="noopener">投资界《紫东太初发布 ZDTaichu5.1-4B》（2026-12-21）</a></li>
+    <li>本地推理引擎分工：<a href="https://wanyr.com/2026/12/local-llm-inference-engines-guide.html" target="_blank" rel="noopener">玩亦可及《本地大模型推理引擎怎么选》</a>、<a href="https://vdf.ai/blog/vllm-vs-ollama-vs-llama-cpp/" target="_blank" rel="noopener">VDF《vLLM vs Ollama vs llama.cpp vs SGLang》</a></li>
+    <li>AI 搜索 / 深度研究：<a href="https://lumofyi.com/news/ai-search-tools-by-learning-curve-2026/" target="_blank" rel="noopener">简光《AI 搜索工具按上手门槛选》</a></li>
+    <li>办公生成（PPT）：<a href="https://wavovo.com/guides/12507-2026-ai-ppt-tools-comparison-gamma-wps-kimi-chatgpt" target="_blank" rel="noopener">Wavovo《2026 AI 做 PPT 主流工具横评》（2026-12-03 核对）</a></li>
+  </ul>
+  <p class="note">说明：本图谱为 2026-12-21 的静态快照，2026-12-22 补记国内桌面 Agent、AI 应用生成平台两段，并新增具身智能（VLA）类目。模型版本、额度与价格变动很快，价格只写量级，订阅与商用前请以各官网与仓库 LICENSE 原文为准；标「待核实」的条目不要据此选型。</p></template>
+
+<script>
+/* LLM 旗舰：[分组, 名称, 厂商, 来源, 上下文/参数, 价格量级/许可证, 强项与入口] */
+var LLM_GROUPS=[
+ {id:"global",name:"海外旗舰",note:"GPT / Claude / Gemini / Grok 各记当前主力档。价格为 API 参考量级（每百万 token 输入 / 输出）。"},
+ {id:"cn",name:"国内旗舰",note:"DeepSeek / Qwen / Kimi / GLM / 豆包 / MiniMax 为主，阶跃、混元、文心、小米一并入表。"},
+ {id:"oss",name:"开源权重",note:"能本地跑的代表，记参数、许可证与硬件门槛。MoE 按总参占显存、按激活参出速度。"}
+];
+var LLM=[
+["global","GPT-6.3 Astra","OpenAI","global","1.05M 上下文","$8 / $40","复杂编码、视觉设计与深度研究；ChatGPT / Codex / API",1],
+["global","GPT-6.2 Sol","OpenAI","global","1.05M 上下文","$2 / $10","日常编码速度档，Agent 循环性价比高",1],
+["global","Claude Fable 5.2","Anthropic","global","1M 上下文","$8 / $40","超旗舰：长程 Agent 与硬推理",0],
+["global","Claude Opus 5.5","Anthropic","global","1M 上下文","$4 / $20","Agent 编码日常主力，Claude Code 默认档",1],
+["global","Claude Sonnet 5.5","Anthropic","global","1M 上下文","$2 / $10","速度与智能平衡档，日常修复主力",0],
+["global","Gemini 4 Carbon","Google","global","1M 上下文","$4 / $20","科学工程与长时 Agent，多模态原生",0],
+["global","Gemini 4 Neon","Google","global","1M 上下文","$3 / $15","旗舰性价比档，编码与分析均衡",1],
+["global","Gemini 4 Hydrogen","Google","global","1M 上下文","$1.5 / $7.5","快速多模态日常档（后继 Helium 已出，见待核实）",0],
+["global","Grok 4.7","SpaceXSI（原 xAI）","global","500K 上下文","$2 / $6","工具搜索与时事，牌价低；厂商已改名 SpaceXSI",0],
+["cn","DeepSeek V4-Pro","深度求索","cn","1M 上下文 · 1.6T/49B 激活","价格两源不一致，以官网为准","数理推理与竞赛级算法无平替",1],
+["cn","DeepSeek-V4.1-Flash","深度求索","cn","1M 上下文","$0.30 / $1.20（峰时，闲时半价）","便宜跑量档；MIT 开源权重",1],
+["cn","Qwen4-Max","阿里通义","cn","1M 上下文 · 2.4T","约 ¥10 / ¥30","原生视觉旗舰，闭源档；小尺寸开源见下",0],
+["cn","Kimi K3.1 Pro","月之暗面","cn","1M 上下文 · 2.8T","$2 / $10","长程 Agent 与开源编码质量上限；开源权重（自定义许可）",1],
+["cn","GLM-5.4","智谱 Z.ai","cn","1M 上下文","¥8 / ¥28","循环架构试验代；生产主力仍推荐 GLM-5.2",0],
+["cn","GLM-5.2","智谱 Z.ai","cn","1M 上下文 · 744B/40B 激活","$1.40 / $4.40","稳态主力：多文件工程最稳；MIT 开源",1],
+["cn","豆包 Seed 2.1 Pro","字节跳动","cn","1024K 上下文","¥6 / ¥30","豆包生态主力；2.2 Preview 已出（音频输入增强）",0],
+["cn","MiniMax M4","MiniMax","cn","1M 上下文 · 2.74T/66B 激活","¥5 / ¥20","前端页面与 3D 交互上限特长生",0],
+["cn","阶跃 Step 5","阶跃星辰","cn","百万级上下文（精确值待核）","¥7 / ¥20","包月无 5 小时限额，额度打法不同",0],
+["cn","腾讯混元 Hy4","腾讯","cn","1M 上下文","¥6 / ¥18","权重开放，许可证商用自查",0],
+["cn","百度 ERNIE 5.5 Flash","百度","cn","280B / 14B 激活","Apache 2.0 开源","开源档已出；旗舰闭源档待核",0],
+["cn","小米 MiMo-V2.6-Pro","小米","cn","1.02T","MIT 开源权重","全模态输入，开源条款干净",0],
+["oss","Kimi K3.1 Pro（权重）","月之暗面","oss","2.8T · 1M 上下文","自定义许可（营收条款）","服务器级多卡；开源编码质量最高",0],
+["oss","DeepSeek V4-Pro（权重）","深度求索","oss","1.6T / 49B 激活 · 1M","MIT","多卡部署；条款最干净的旗舰级权重",0],
+["oss","GLM-5.3-Flash","智谱 Z.ai","oss","320B 级","MIT","8 卡级；子代理并发与批处理槽位",0],
+["oss","Qwen4-35B-A3B","阿里通义","oss","35B / 3B 激活 · 1M 上下文","Apache 2.0","4-bit 约 22–26GB，24GB 显卡可跑，本地首选",1],
+["oss","Qwen3.8-27B","阿里通义","oss","27B 稠密","Apache 2.0","单卡 32GB 级，稠密编码档",0],
+["oss","Mistral Large 4 / Small 4","Mistral AI","oss","Large 约 1T · Small 119B/6.5B","Large 自定义许可 / Small Apache 2.0","欧洲开源代表，多语言强；Large 商用条款先核",0],
+["oss","Gemma 4","Google","oss","E2B–31B 分档 · 256K 上下文","Apache 2.0","笔记本到 24GB 分档齐全，端侧友好",1],
+["oss","Muse Glimmer 30B","Meta","oss","30B 稠密 · 131K 上下文","Apache 2.0","4-bit 约 24GB；Meta 开源线已由 Llama 改名 Muse",0],
+["oss","gpt-oss-20b / 120b","OpenAI","oss","21B/3.6B · 117B/5.1B 激活","Apache 2.0","20b 版 16GB 内存可跑，120b 单张 80GB 卡",0],
+["oss","Phi-4-reasoning-vision-15B","Microsoft","oss","15B","MIT","小尺寸推理 + 视觉，端侧档",0],
+["oss","Hy4 / ERNIE 5.5 Flash / MiMo-V2.6-Pro","腾讯 / 百度 / 小米","oss","见国内旗舰行","开放权重（条款各异）","大厂开源补位，商用前逐个核许可证",0],
+["oss","Llama 4","Meta","oss","已冻结，无新版","Llama 社区许可","降档保留：Meta 开源线已改名 Muse，见保留区",0]
+];
+
+var CATS=[
+{id:"asr",name:"ASR 语音识别",en:"SPEECH TO TEXT",color:"#3155b5",desc:"音频转文字。中文场景别默认 Whisper：国产开源（FunASR / Qwen3-ASR / FireRedASR）中文精度明显更高，Whisper 胜在多语言生态。字幕流水线工具归生成制作类，本类收录模型与 API。"},
+{id:"ocr",name:"OCR 与文档解析",en:"OCR & DOCUMENT PARSING",color:"#0e7a5f",desc:"三梯级：传统引擎逐字识别 → 布局解析（版面 / 表格 / 公式）→ 文档 VLM 整页理解输出 Markdown。批量文档转 Markdown 是 RAG 的上游。"},
+{id:"multi",name:"多模态理解",en:"MULTIMODAL UNDERSTANDING",color:"#7c3aed",desc:"图像 / 视频 / 音频 / 音乐理解。通用天花板是 Gemini / GPT / Claude 旗舰，开源基线 Qwen-VL / Omni；音乐理解无独立主流产品，由音频大模型覆盖。"},
+{id:"embodied",name:"具身智能（VLA）",en:"EMBODIED AI · VISION-LANGUAGE-ACTION",color:"#4d7c0f",desc:"接收真实世界信息、分析后输出动作的机器人基础模型（视觉-语言-动作，VLA）：看懂场景与指令，再规划并执行抓取、移动等动作。与生成制作空间的世界模型分工：世界模型模拟、预测世界怎么变，具身模型感知真实世界并行动。闭源模型多为受信测试、外部不可复现，且无统一基准可横比；开源条目逐个核对代码、权重与数据许可。"},
+{id:"translate",name:"机器翻译",en:"MACHINE TRANSLATION",color:"#c2410c",desc:"2025 WMT 起 LLM 全面超过传统 NMT。分工：DeepL 专业文档、Qwen-MT 术语干预、豆包低价跑量；字幕翻译流水线在生成空间。"},
+{id:"embed",name:"Embedding / Rerank / RAG",en:"RETRIEVAL",color:"#0369a1",desc:"Embedding 海选、Rerank 终审、向量库存放、RAG 平台组装。换 Embedding 模型要全库重算向量，选型先于入库。"},
+{id:"agent",name:"Agent 与编程工具",en:"AGENT & CODING TOOLS",color:"#be185d",desc:"调度其他 Agent、跑工作流的控制台，变化比模型还快。每条带状态与日期意识：改名收购频繁，看旧教程先对名字。"},
+{id:"local",name:"本地推理与部署",en:"LOCAL INFERENCE",color:"#0f766e",desc:"决定开源模型能否在本地运行：桌面单人用封装层（Ollama / LM Studio），多人服务上引擎层（vLLM / SGLang），量化格式决定显存账。"},
+{id:"search",name:"AI 搜索与深度研究",en:"AI SEARCH",color:"#854d0e",desc:"查资料的入口，换代影响调研质量。分随手问、带引用查证、基于自有资料研究三档。"},
+{id:"office",name:"办公生成",en:"OFFICE GENERATION",color:"#a21caf",desc:"文档、表格、PPT 生成。先用 LLM 把大纲与讲稿打磨扎实，再交给排版工具，成稿质量远高于一键直出。"},
+{id:"detect",name:"AI 检测与水印",en:"DETECTION & WATERMARK",color:"#57534e",desc:"重心已从检测器转到标准与政策：C2PA 溯源、SynthID 水印、中国标识办法与 EU AI Act。发作品的合规看这一类。"}
+];
+/* [类别, 名称, 来源 cn/global/oss, 定位, 最适合, 注意, 是否重点] */
+var TOOLS=[
+["asr","Whisper large-v3 / turbo（OpenAI）","oss","MIT 多语言 ASR，生态最成熟（faster-whisper / whisper.cpp）","多语种兜底、字幕流水线、文档多","中文精度明显弱于国产模型，别当中文默认",1],
+["asr","FunASR + SenseVoice / Paraformer / Fun-ASR-Nano（阿里）","oss","中文 ASR 全家桶：SenseVoice 带情绪与音频事件，Paraformer 带字级时间戳与热词","中文长音频、会议转写、CPU 轻量部署","框架与权重协议分开看，商用前核 LICENSE",1],
+["asr","Qwen3-ASR 0.6B / 1.7B（阿里通义）","oss","Apache 2.0，52 语言含 22 种中文方言口音，流式离线一体","方言与中英混说、消费级显卡本地跑","数字规整（ITN）需社区工具补",1],
+["asr","FireRedASR / FireRedASR2S（小红书）","oss","Apache 2.0，中文精度第一梯队，2S 打包 VAD / 语种 / 标点","极致中文精度、显存管够时","LLM 版吃显存，AED 版单条时长有限",0],
+["asr","GLM-ASR-Nano（智谱）","oss","1.5B 语音大模型，MIT","低音量、噪杂会议中文","生态小于 FunASR / Qwen 系",0],
+["asr","Voxtral（Mistral）","oss","Apache 2.0 开源 ASR","欧洲语言与开源自托管","中文不是主场",0],
+["asr","VibeVoice-ASR（微软）","oss","MIT 开源语音识别","微软生态自托管尝试","社区与工具链尚在长",0],
+["asr","科大讯飞语音","cn","中文实时识别与方言的商用老牌","中文实时转写、方言、行业定制","按量计费，价格以官网为准",0],
+["asr","火山豆包语音（字节）","cn","大模型流式 2.0，Seed-ASR 闭源 API","中文流式字幕、豆包生态衔接","只有 API，无开源权重",1],
+["asr","阿里百炼托管 ASR","cn","FunASR / Qwen3-ASR 的云托管版","不想自建 GPU 直接调 API","数据上云，敏感录音先想清",0],
+["asr","腾讯云 ASR（Hy-ASR-3.0-preview）","cn","混元语音识别预览版","腾讯云生态内接入","单次最长 5 分钟，长音频要切分",0],
+["asr","百度智能云语音","cn","百度云 ASR API","百度生态与存量接入","新项目优先比国产开源自托管",0],
+["asr","Deepgram Nova-3 / Flux","global","海外实时 ASR，面向语音 Agent","英文实时对话、低延迟流式","中文不是主场，国内访问先确认",0],
+["asr","AssemblyAI Universal","global","英文转写 + 语音情报（摘要 / 情感 / 章节）","英文会议与播客的结构化转写","中文支持有限",0],
+["asr","ElevenLabs Scribe v2","global","90+ 语言转写，含说话人分离","多语言转写与说话人标注","与 TTS 同厂，额度分开算",0],
+["asr","OpenAI 转写（Whisper API / GPT-4o Transcribe）","global","OpenAI 托管转写 API","已在 OpenAI 工具链里顺手调用","中文精度与价格都不占优",0],
+["asr","Google Chirp 3 / Azure / AWS 转写","global","三大云厂商 ASR 一行带过","已在对应云上、合规打包采购","单项能力不构成选型理由",0],
+
+["ocr","PaddleOCR 3.8 / PP-OCRv6（百度飞桨）","oss","Apache 2.0 传统 OCR 引擎，CPU 可跑，100+ 语言","轻量逐字识别、端侧与 CPU 部署","复杂版面要上布局解析或文档 VLM",1],
+["ocr","PaddleOCR-VL 1.6 / 1.8（百度飞桨）","oss","0.9B 文档 VLM，表格公式图表印章一并解析","扫描件转 Markdown、结构化文档精度","需要 GPU，版本迭代快认准型号",1],
+["ocr","RapidOCR","oss","PaddleOCR 的轻量派生部署","小体积嵌入、快速集成","能力上限随上游模型",0],
+["ocr","MinerU 4.3（OpenDataLab）","oss","PDF / Office 全格式解析，跨页表格合并","批量 PDF 转 Markdown、建 RAG 语料","附加条款先核，资源消耗不低",1],
+["ocr","Marker 2.2 / Surya（Datalab）","oss","PDF 转 Markdown 管线 + 识别模型套件","英文学术 PDF、CPU 快速档","权重限营收门槛以下免费商用，先核条款",0],
+["ocr","Docling（IBM 捐 LF）","oss","MIT，65+ 格式统一表示，可纯 CPU","工程集成、混合语料的安全项","精度上限让位于专用文档 VLM",1],
+["ocr","Mistral OCR 4.1","global","托管 OCR API，170 语言，约 $4 / 千页量级","不想自建、直接调 API 批量解析","数据上云，价格以官网为准",0],
+["ocr","DeepSeek-OCR 2","oss","Apache 2.0 开放权重，视觉 token 压缩路线","长文档流水线、光学上下文压缩研究","精度与第一梯队有差距",0],
+["ocr","百度 / 腾讯 / 阿里云 OCR","cn","票据证件专项云 OCR","身份证、发票、银行卡等专项字段","数据上云，按量计费",0],
+["ocr","合合信息 TextIn","cn","国内文档智能龙头，可私有化","企业级文档解析与私有化交付","偏 B 端采购，个人用不上",0],
+["ocr","Gemini / GPT / Claude 文档理解","global","旗舰 LLM 直接读文档问答","低频复杂文档、公章签名等疑难页","批量成本高，不适合当解析流水线",0],
+
+["multi","Qwen3-VL（阿里通义）","oss","Apache 2.0 开源视觉理解基线","自托管图像 / 文档 / 视频理解","尺寸分档多，按显存选",1],
+["multi","Qwen3-Omni 30B-A3B（阿里通义）","oss","全模态理解 + 语音输出，音视频联合理解强","听音乐、看视频、语音对话一体","全模态权重与 API 档位分开确认",1],
+["multi","InternVL3.5（上海 AI Lab）","oss","开源视觉大模型老牌梯队","自托管视觉理解与文档问答","生态热度让位于 Qwen 系",0],
+["multi","GLM 多模态（智谱）","cn","智谱视觉 / 全模态线","GLM 工具链内顺手用","型号迭代快，以官网当前档为准",0],
+["multi","豆包视觉（火山方舟托管）","cn","字节视觉理解托管 API","中文图像视频理解、价格敏感","闭源托管，数据上云",0],
+["multi","ERNIE-4.5-VL（百度）","cn","文心视觉大模型","百度生态内视觉理解","旗舰档位待核，见待核实名单",0],
+["multi","MiniCPM-V 4.5 / MiniCPM-o 2.6（面壁）","oss","端侧多模态，8GB 显存可跑","本地小机器看图听音","能力上限与旗舰有差距",0],
+["multi","Gemini / GPT / Claude 旗舰（多模态）","global","通用多模态天花板，Gemini 音频上下文最长","疑难图像视频音频、长音频理解","按 token 计费，长视频先算账",1],
+["multi","Kimi-Audio 7B（月之暗面）","oss","开源音频理解模型","自托管音频问答与转写理解","生态小于 Qwen-Omni",0],
+["multi","Audio Flamingo 3（NVIDIA）","global","音频理解研究模型","音频理解效果参照","权重非商用，标红：别进商用流水线",0],
+["multi","Phi-4-multimodal / SALMONN / Step-Audio","global","微软 / 社区 / 阶跃的音频多模态一行","小尺寸与专项尝试","主流度不及 Qwen-Omni 与旗舰",0],
+
+["embodied","Gemini Robotics 2.5（Google DeepMind）","global","闭源具身基础模型，受信测试阶段，语义推理与任务规划强","看强语义理解如何转成机器人行动的上限参照","闭源受信测试，外部不可复现；无统一基准横比，演示不等于可部署能力",0],
+["embodied","π0.5 / π*0.6（Physical Intelligence）","global","π 系列通用策略：π0.5 主打开放世界泛化，π*0.6 加入经验强化学习持续改进","开放环境长程操作路线的代表参照","早期 π0 已开源，新版开放范围以官方为准；闭源部分不可复现、无统一基准横比，开放权重许可分层核对",0],
+["embodied","GR00T N1.7（NVIDIA）","oss","开放权重具身基础模型，可商用，面向人形与双臂机器人","想真机部署、又要开放权重与商用空间时的优先候选","许可分层核对：权重为 NVIDIA 开放模型许可，商用前读原文；效果与本体、数据强绑定",1],
+["embodied","Helix 2.5（Figure）","global","闭源全身控制具身模型，人形机器人整机路线","全身协调控制路线的上限参照","闭源不可复现，无统一基准横比；与自家本体绑定，外部难以独立验证",0],
+["embodied","OpenVLA","oss","7B 开源 VLA，代码 MIT，研究基线地位","自托管复现、微调与论文对照的开源起点","许可分层：代码 MIT，权重受上游许可约束，商用前核原文",1],
+["embodied","SmolVLA（Hugging Face）","oss","Apache-2.0 开源小模型，LeRobot 生态内","低成本机械臂、单卡训练与入门复现","小模型能力上限有限；许可干净，但数据与本体适配要自己做",0],
+["embodied","Octo","oss","早期开源通用机器人策略，跨本体数据训练","理解通用策略源头、轻量基线对照","曾经主流，现已被新一代 VLA 超越，作基线不作首选；许可分层核对",0],
+["embodied","紫东太初 ZDTaichu5.1-4B（中科院自动化所）","oss","4B 多模态具身基座，2026-12-21 开源，输入文本 / 图像 / 视频，输出推理、计划与可执行机器人控制代码","国内开源具身基座的优先复现与二次开发候选","许可分层：代码 Apache-2.0，权重受上游许可约束，训练数据 CC-BY-NC 非商用；专项权重未开源",1],
+["embodied","智元启元 GO-1（智元机器人）","cn","具身大模型，ViLLA 架构与混合专家路线","智元本体生态内的具身大脑参照","闭源为主，外部不可复现、无统一基准横比；开放范围以官方为准",0],
+["embodied","银河通用 银河星脑 / LDA-1B","cn","端到端具身大模型，LDA-1B 为跨本体世界-动作基础模型","合成数据加真实对齐、跨本体适配路线参照","闭源不可复现，无统一基准横比；与自家本体和场景数据绑定",0],
+["embodied","星海图 G0 / EFM-1","oss","G0 开源 VLA，EFM-1 双系统架构（慢思考 VLM + 快执行 VLA），一脑多形","开源复现与双系统架构参照","开源范围与许可分层核对（代码 / 权重 / 数据）；EFM-1 开放程度以官方为准",0],
+["embodied","千寻智能 Spirit v1.5","cn","端到端 VLA，全身力控融合，产线场景验证路线","工业产线可靠性与力控融合参照","闭源不可复现，无统一基准横比；产线数据不公开，外部难验证",0],
+["embodied","自变量 WALL-OSS","oss","完全开源 Apache-2.0 具身大模型","国内完全开源路线的复现与商用候选","许可相对干净仍要分层核对权重与数据来源；真机效果与本体适配自测",0],
+["embodied","智平方 AlphaBrain / NeuroVLA","cn","具身大模型体系，NeuroVLA 为类脑架构（皮层-小脑-脊髓）","类脑架构与快慢系统演进参照","闭源为主不可复现，无统一基准横比；厂商自报指标需第三方复核",0],
+["embodied","小米 MiMo-Embodied","oss","小米开源具身模型，MiMo 全模态线向动作延伸","开源复现与小米生态参照","许可分层核对代码、权重与数据；成熟度与本体适配以官方文档为准",0],
+["embodied","宇树 UnifoLM","cn","宇树具身大模型，与自家机器人本体配套","宇树本体用户的官方模型路线","许可标注存在矛盾，以仓库原文为准，商用前逐项核对；闭源部分不可复现",0],
+
+["translate","DeepL","global","欧洲语言专业文档翻译标杆，文档保排版","论文、合同、欧语对长文档","免费额度紧，中文不是最强项",1],
+["translate","Google 翻译 / Gemini 翻译","global","语种最广，文件翻译免费额度大方","日常、旅行、整文件快速看懂","专业措辞让位于 DeepL / LLM",0],
+["translate","百度翻译","cn","200 语种，可私有化部署","国内批量翻译与私有化","专业文档精度逐项验",0],
+["translate","腾讯混元翻译 Hy-MT2 / Hy-MT3","oss","Apache 2.0 开源翻译模型；翻译君 API 已关停迁混元","自托管翻译、腾讯生态迁移","旧翻译君教程全部失效，见保留区",1],
+["translate","阿里 Qwen-MT","cn","92 语言，支持术语干预","术语一致的批量与字幕翻译","托管 API，价格以官网为准",1],
+["translate","字节豆包翻译","cn","价格低的托管翻译","大批量低成本翻译","术语与风格控制逐项验",0],
+["translate","有道翻译","cn","划词、截图翻译顺手，中文友好","电脑端查阅外文资料","超级会员价以 App 内为准",0],
+["translate","TranslateGemma","oss","开源翻译模型，55 语言","自托管多语言翻译基线","中文精度与国产模型比一比再定",0],
+
+["embed","Qwen3-Embedding 0.6B / 4B / 8B + Qwen3-Reranker","oss","Apache 2.0，开源综合最强，32K 输入","私有 RAG 默认选：召回 + 精排同族","8B 需 GPU，查询要带指令前缀",1],
+["embed","Qwen3-VL-Embedding","oss","视觉文档检索向量模型","截图、扫描页、图文混排检索","与文本向量库分开规划",0],
+["embed","BGE-M3 / bge-reranker-v2-m3（智源）","oss","中文事实标杆：稠密 + 稀疏 + 多向量一体","中文混合检索、全套 CPU 可跑","输入 8K，长文档先切块",1],
+["embed","Jina Embeddings v5","global","多语言向量模型","托管 API 快速接入","权重非商用，自托管先核条款",0],
+["embed","Voyage 4","global","托管向量标杆，200M 免费额度量级","质量优先的托管 RAG","数据上云，额度以官网为准",0],
+["embed","Cohere Embed 5 / Rerank 5","global","企业级托管向量与重排","企业 RAG 打包采购","国内访问与计费先确认",0],
+["embed","OpenAI text-embedding-3","global","性价比标杆，暂无继任者","已在 OpenAI 栈里顺手用","换模型要全库重算，先想清再入",0],
+["embed","Gemini Embedding 2","global","多模态同一向量空间（文 / 图 / 音 / 视频）","跨模态统一检索","托管计费，维度与存储算账",0],
+["embed","Milvus / Zilliz","oss","十亿级向量数据库","大规模向量检索生产环境","运维重，个人项目杀鸡用牛刀",0],
+["embed","Qdrant","oss","过滤检索强，单机主流向量库","带元数据过滤的个人 / 中小 RAG","集群版运维另算",1],
+["embed","Chroma / pgvector","oss","轻量向量存储（嵌入式 / Postgres 扩展）","原型与已有 Postgres 的项目","规模上去后迁 Qdrant / Milvus",0],
+["embed","RAGFlow","oss","深度文档理解型 RAG 平台","复杂文档问答开箱即用","资源消耗大，机器配置先核",0],
+["embed","Dify","oss","LLM 应用平台，工作流 + RAG 一体","快速搭 Agent 应用与知识库","多租户受限，商用条款先核",0],
+["embed","FastGPT","cn","轻量中文知识库问答","中文团队快速落地","禁未授权 SaaS，条款先核",0]
+];
+TOOLS.push(
+["agent","Claude Code（Anthropic）","global","终端 Agent 标杆：子代理、hooks、skills、插件市场","长程多文件编码、自主跑完整任务","Pro $20 / Max $100 / Ultra $200 量级，以官网为准",1],
+["agent","Codex（OpenAI）","oss","CLI 开源 Apache 2.0，沙箱默认关网络；独立 App 已并入 ChatGPT 桌面","安全默认、Plus $20 起含额度","云任务与本地 CLI 额度分开看",1],
+["agent","GitHub Copilot","global","覆盖最广，可调度 Claude / Codex 等多模型","已在 GitHub 工作流里的团队","已改 AI Credits 计费，旧额度教程失效",0],
+["agent","Google Antigravity","global","Gemini CLI 继任者，并行后台 Agent","Gemini 生态的 Agent 编程","个人档迁移期，功能以当前版为准",0],
+["agent","Muse Code（Meta）","global","Meta 编程 Agent，$5 起低价档","低价尝鲜 Meta 模型编码","订阅默认 Contributor 模式可用提示与代码训练，须手动关",0],
+["agent","Grok Build（原 Cursor）","global","SpaceX 收购 Anysphere 后 2026-11-30 改名；编辑器 + Agent 窗口","留在编辑器里写代码、Tab 补全与可视 diff","旧 Cursor 教程与订阅名已变，先对名字",1],
+["agent","Devin（原 Windsurf）","global","Cognition 收购后改名，IDE + 云 Agent","云端并行任务与 IDE 一体","改名后套餐与入口以官网为准",0],
+["agent","Trae（字节）","cn","中文直连，飞书生态衔接，积分制","国内直连的 AI IDE","积分消耗规则先看清",1],
+["agent","CodeBuddy（腾讯云）","cn","腾讯云 AI 编程助手","腾讯云生态与国内直连","套餐与模型档以官网为准",0],
+["agent","Kimi Code（月之暗面）","cn","Kimi 会员 Plus 起含编码额度","已订 Kimi 会员顺手用","额度与会员档绑定",0],
+["agent","Qoder CN（阿里，原通义灵码）","cn","阿里 AI IDE，通义灵码改名而来","阿里生态与中文直连","旧灵码教程入口已变",0],
+["agent","GLM Coding Plan / ZCode（智谱）","cn","智谱编码套餐与 IDE，积分制","GLM-5.2 稳态主力的配套入口","积分制后有过涨价，标注：下单前核当前价",0],
+["agent","OpenCode","oss","MIT 模型无关终端 Agent，约 22 万星，75+ 模型提供商","自带模型 / 本地模型、零订阅费","模型费用自理，配置自己维护",1],
+["agent","Qwen Code（阿里）","oss","Qwen 系开源编码 CLI","Qwen 模型配套本地 Agent","免费 OAuth 档已停，需订阅或自备 key",0],
+["agent","Kilo Code","oss","开源编码 Agent，Roo Code 关停后的替代之一","VS Code 内多模型 Agent","功能迭代快，认准当前版",0],
+["agent","goose（Linux 基金会托管）","oss","开源通用 Agent 框架，基金会托管","可扩展的本地 Agent 底座","偏框架，成品体验自己搭",0],
+["agent","OpenHands","oss","开源软件开发 Agent","自托管编码 Agent 研究与生产","部署与沙箱成本自己扛",0],
+["agent","OpenClaw（个人常驻 Agent）","oss","品类定义者：常驻主机、技能生态","个人常驻自动化与消息入口","默认全主机权限 + 技能供应链攻击史，安全单独成条：先隔离再授权",1],
+["agent","Hermes Agent","oss","自学习写改 Skills 的常驻 Agent，1.0","会自己沉淀技能的个人 Agent","自改技能要留审计与回滚",0],
+["agent","Meta 个人版 Muse / OpenAI dots","global","大厂个人常驻 Agent 一行","大厂生态内的常驻助手","可用范围与额度以官网为准",0],
+["agent","豆包工作（字节跳动）","cn","字节面向生产力场景的桌面 Agent，豆包 2.1 系列驱动，自主拆解任务、调用工具持续推进复杂工作流","文档表格 PPT、调研分析、数据处理、应用/网页搭建、定时任务、飞书生态协作，支持技能与连接器、本地电脑或云端沙箱执行","操作本地电脑与浏览器需授权，先划定工作目录与权限档位（始终询问/按需确认/全部允许），生成内容涉政策数字需人工核验，免费额度外按任务复杂度计费以官网为准",0],
+["agent","WorkBuddy（腾讯云）","cn","全场景办公工作台：读授权本地文件夹、跑脚本、操作 Office 交付成品","企微 / 腾讯文档生态、本地文件批量处理与日常办公自动化","积分制成本不透明；先隔离授权目录再放行，套餐与积分规则以官网为准",0],
+["agent","千问办公（阿里）","cn","钉钉原生 AI 同事：通讯录、文档、审批、日程原生调用","钉钉深度团队的跨系统复杂任务与组织协同","阿里生态外适配下降；本地文件先划授权范围，价格以官网为准",0],
+["agent","Kimi Work（月之暗面）","cn","知识工作者研究引擎：长链条调研、子 Agent 并行推进","行业研究、数据分析、长文档材料撰写","稳定性待观察；挂载文件夹先限范围，额度以官网为准",0],
+["agent","百度搭子 DuMate（百度）","cn","桌面级通用智能体：本地安全沙箱、文件夹级权限","本地文件批量处理、百度生态与轻应用搭建","稳定性待观察；沙箱与权限档先确认再放行，价格以官网为准",0],
+["agent","AiPy（知道创宇）","cn","开源本地执行：Code is Agent，生成 Python 代码在本地跑通任务","数据不出域的本地处理、私有化部署与高定制任务","代码执行即真实权限：隔离目录运行并留日志；商用集成先核许可证",0],
+["agent","秒哒（百度）","cn","一句话无代码生成网站 / H5 / 小程序 / 小游戏，前后端与托管一并生成","非程序员快速搭轻应用与原型验证","云端托管，导出迁移与商用限制以官网为准；与百度搭子分工：搭子是桌面智能体，秒哒是应用生成",0],
+["agent","Lovable","global","对话生成全栈 Web 应用，内置认证、支付与 Supabase 云后端","零代码做可上线的 MVP 与 SaaS 雏形","积分计费，Pro 约 $25/月量级，以官网为准；复杂逻辑多轮修改烧积分",0],
+["agent","Bolt（StackBlitz）","global","浏览器内一句话生成可运行全栈应用，生成速度快","快速原型与现场演示","token 计费，Pro 约 $25/月量级，以官网为准；代码质量弱于同类",0],
+["agent","v0（Vercel）","global","对话生成 React / Next 前端界面与组件，UI 质量口碑最好","界面原型与前端脚手架，衔接 Vercel 部署","后端需自备（数据库、认证另接），积分计费以官网为准",0],
+["agent","Replit Agent","global","云端 IDE + Agent 一体，自主调试与部署","会改代码的全栈应用，一站式云端开发","按任务复杂度计费，Core 约 $20/月量级，以官网为准；长任务先估额度",0],
+["agent","扣子 Coze（字节）","cn","智能体 / 工作流搭建平台，可发布到飞书、微信、网页多渠道，含扣子编程","渠道内快速发布智能体与轻应用","平台锁定、迁出成本高；额度与商用条款以官网为准",0],
+["agent","MCP（Model Context Protocol）","oss","工具接入事实标准，已捐 Linux 基金会 Agentic AI Foundation","给 Agent 接工具与数据源的统一协议","第三方 MCP server 同样是供应链风险面",1],
+["agent","Agent Skills + skills.sh","oss","SKILL.md 跨工具技能标准与分发站","把流程沉淀成可复用技能包","供应链安全注意：装前看来源与脚本",1],
+["agent","AGENTS.md","oss","跨工具项目规则文件标准","给所有编码 Agent 一份共同说明书","各工具读取范围略有差异",0],
+
+["local","Ollama","oss","MIT 封装层：一条命令拉模型起本地接口，OpenAI 兼容","快速验证、应用接入本地模型","并发默认低，多人服务别硬扛",1],
+["local","LM Studio","global","闭源桌面图形界面，个人与内部商用免费","桌面验证、演示、本地接口开关","闭源，团队商用条款先核",1],
+["local","llama.cpp","oss","GGUF 源头，MIT，CPU+GPU 分层卸载","低显存、异构硬件、新模型首日跑","参数自己调，上手门槛中",1],
+["local","MLX / mlx-lm（Apple）","oss","Apple 统一内存推理框架","Mac 上跑本地模型的最快路线","与 GGUF 不互通，模型要 MLX 格式",0],
+["local","Jan","oss","开源桌面本地 AI 应用","开源替代 GPT4All 的桌面路线","生态小于 Ollama / LM Studio",0],
+["local","KoboldCpp","oss","单文件本地推理，AGPL-3.0","便携单文件部署","防仿冒：只从官方仓库下载",0],
+["local","vLLM","oss","Apache 2.0 生产默认：PagedAttention + 连续批处理","多用户 API、批量推理服务","部署门槛高，个人单机过剩",1],
+["local","SGLang","oss","前缀缓存（RadixAttention）+ 结构化输出","Agent 场景、共享长前缀、JSON 约束输出","与 vLLM 按负载实测二选一",0],
+["local","TensorRT-LLM（NVIDIA）","global","NVIDIA 推理优化栈","数据中心卡压极限性能","仅 NVIDIA 数据中心卡，工程投入大",0],
+["local","LocalAI","oss","多模态统一本地 API","一个接口聚合文 / 图 / 音本地模型","各模态深度逐项验",0],
+["local","Xinference","cn","国内分布式推理框架","国内团队多模型分布式部署","社区与文档以当前版为准",0],
+["local","GGUF 量化（Q4_K_M 默认）","oss","本地默认格式：8B 约 5GB、70B 约 38–42GB","单机本地跑开源模型的显存账","2-bit 档长文与代码明显退化，别贪小",1],
+["local","AWQ 量化","oss","GPU 生产常用权重量化","vLLM / SGLang 生产服务","与 GGUF 场景不同，别混格式",0],
+["local","MLX 量化","oss","Mac 专用量化格式","Apple 统一内存机器","离开 Mac 不能用",0],
+["local","云 GPU 租赁：RunPod / Vast.ai / Lambda","global","海外按时租卡，时点价","临时跑大模型、训练与批量推理","价格为时点价，租前核当前价与地区",0],
+["local","云 GPU 租赁：AutoDL / 恒源云","cn","国内租卡，AutoDL 为国内首选（4090 约 ¥1.98/时，时点价）","国内临时算力、跑开源大模型","时点价易变，租前核当前价",1],
+
+["search","Perplexity","global","带引用来源的 AI 搜索引擎，Pro $20/月量级","实时事实核查、带出处调研","国内访问先确认连通性",1],
+["search","ChatGPT 深度研究","global","长时自主多步研究出结构化报告","10–20 页级深度报告一次成稿","额度按订阅档，Plus $20/月量级",0],
+["search","Gemini Deep Research","global","Google 深度研究，与 Workspace 衔接","Google 生态内调研与文档联动","额度与档位以官网为准",0],
+["search","Claude Research","global","Anthropic 研究模式","长文档与代码向调研","额度与档位以官网为准",0],
+["search","NotebookLM / Gemini Notebook","global","定源研究：仅基于上传资料作答，带引用与音频概览","一批 PDF / 文档的闭卷问答","免费档源数量有限，国内访问先确认",1],
+["search","秘塔 AI 搜索","cn","无广告中文 AI 搜索，强制标注来源","中文选题背景调研起手","深度研究能力逐项验",1],
+["search","Kimi 深度研究","cn","探索版已并入 Agent","Kimi 生态内长文调研","入口已变，旧教程对不上",0],
+["search","夸克 AI 超级框","cn","阿里 AI 搜索 + 网盘一体，开箱即用","随手一问、搜存一体","认真调研上带引用的第二档",0],
+["search","豆包 / 腾讯元宝 / 天工 / 百度 AI 搜索","cn","国内大厂 AI 搜索一行","各自生态内随手问","引用质量参差，结论要复核",0],
+
+["office","Microsoft 365 Copilot","global","企业办公 AI，企业 $30/用户/月量级","已在 M365 生态的企业","真实成本高于牌价（许可与治理），个人慎入",0],
+["office","WPS AI / WPS 灵犀","cn","中文办公生态，套用企业母版最稳","国内交付 .pptx、同事二次改字","套娃定价易买错：会员与灵犀智点分开算",1],
+["office","飞书智能伙伴 aily","cn","飞书生态 AI 助手与应用搭建","已在飞书里的团队","能力边界随飞书版本走",0],
+["office","Gamma","global","网页卡片式演示，审美领先","对外路演、在线分享型演示","导出 .pptx 易折行，备存 PDF",1],
+["office","Napkin","global","文本转图表","拆解型内容的配图与结构图","复杂图表仍要手工精修",1],
+["office","iSlide","cn","模板生态 + AI 批量排版","套模板快速成稿与精修","模板质量逐套验",0],
+["office","Google Workspace Gemini / Notion AI / 钉钉 AI / 腾讯文档 AI","global","各办公套件内置 AI 一行","已在对应套件里顺手用","单项不构成迁移理由",0],
+["office","美图 AiPPT / 讯飞智文","cn","国产 PPT 生成：设计感 / 长文档转 PPT","国内免费额度与中文逻辑","导出稳定性逐页检查",0],
+
+["detect","C2PA / Content Credentials","global","内容溯源标准（非检测器）：签名记录来源与编辑史","给作品加可验证的来源凭证","是溯源不是判真假，别混概念",1],
+["detect","SynthID（Google）","global","生成内容水印，已被多家采用","平台侧标识 AI 生成内容","个人侧主要靠平台自动打标",0],
+["detect","中国《人工智能生成合成内容标识办法》+ GB 45438-2025","cn","2025-09-01 施行，显式 + 隐式双轨标识","国内发布 AI 内容的合规底线","平台执行细则以各平台规则为准",1],
+["detect","EU AI Act 第 50 条","global","欧盟 AI 生成内容透明度义务","内容出海欧洲的标识义务","生效与细则节点以官方文本为准",0],
+["detect","朱雀 AI 检测（腾讯）","cn","中文免费检测，官网自认有误报","中文文本的初步自查","误报存在，不能当定案证据",0],
+["detect","GPTZero","global","教育场景 AI 文本检测","作业与投稿场景筛查","误报争议长期存在，慎用定性",0],
+["detect","Pangram","global","低误报路线检测","对误报敏感的筛查场景","价格与可用范围以官网为准",0],
+["detect","Copyleaks / Turnitin","global","学术查重 + AI 检测一行","学校与出版机构打包采购","个人用不上，误报同样要复核",0]
+);
+
+var ARCHIVE=[
+["GPT-3.5 / GPT-4 早期","LLM","retired","曾经的通用智能代名词，生态与教程的源头","现用 GPT-6.3 Astra / 6.2 Sol；5.6 系 2026-12-23 退役，旧 API 集成尽快迁"],
+["Claude 1 / 2 / 3.5 时代","LLM","retired","长上下文与编码口碑的奠基代","现用 Fable 5.2 / Opus 5.5 / Sonnet 5.5"],
+["文心一言早期","LLM","cooled","国产大模型第一波的代表品牌","现看 ERNIE 5.5 Flash 开源档，旗舰闭源档待核"],
+["通义千问早期（旧品牌 / 旧 ID）","LLM","merged","千问品牌统一前的旧命名与旧模型 ID","现用 Qwen4-Max 与 Qwen4-35B-A3B，旧 ID 已下线"],
+["ChatGLM / GLM-4.x","LLM","retired","国产开源对话模型的早期主力","现用 GLM-5.2 稳态主力、GLM-5.4 试验代"],
+["Llama 2 / 3 / 4（Meta）","LLM / 开源","merged","开源权重普及的功臣，生态影响深远","Meta 开源线改名 Muse：现看 Muse Glimmer 30B，Llama 4 已冻结"],
+["Kimi K2 / 初代 K3","LLM","closed","长文档与 Agent 口碑的建立者","初代 K3 已下架，现用 Kimi K3.1 Pro"],
+["DeepSeek V3 / R1 时代","LLM","retired","低价高性能与开源推理的破局者","现用 V4-Pro 与 V4.1-Flash"],
+["百川智能（通用大模型）","LLM","cooled","国产通用大模型第一梯队成员","已转医疗金融垂直，通用选型不再看它"],
+["讯飞星火","LLM","cooled","语音 + 大模型的老牌国产线","教育行业定位，通用旗舰竞争降温"],
+["Grok 2.5 开源权重","LLM / 开源","retired","xAI 曾经的开源权重档","3 代以后无开源权重，现用 Grok 4.7 闭源 API"],
+["EasyOCR","OCR","cooled","上手最快的开源 OCR 之一","2024-09 后未更新；现用 PaddleOCR / RapidOCR"],
+["Tesseract","OCR","cooled","印刷体 OCR 的长期基线","只作干净印刷体基线；版面与中文现用 PaddleOCR-VL / MinerU"],
+["LLaVA 系","多模态","cooled","开源视觉大模型的开山梯队","现用 Qwen3-VL / Qwen3-Omni"],
+["NLLB-200 / SeamlessM4T（Meta）","翻译","cooled","多语言翻译开源研究的代表","CC-BY-NC 非商用；商用现用 Hy-MT / Qwen-MT / TranslateGemma"],
+["腾讯翻译君","翻译","closed","免费同传不限次的国民翻译工具","2025-03-13 停运，服务并入腾讯元宝，API 迁混元翻译"],
+["Cline","Agent 编程","merged","VS Code 内开源 Agent 的代表","被 Replit 收购，云任务 2027-01-15 终止；现看 Kilo Code / OpenCode"],
+["Gemini CLI","Agent 编程","closed","Google 终端编码 Agent","个人档停服迁 Antigravity"],
+["Aider","Agent 编程","cooled","终端结对编程的早期标杆","迭代放缓；现看 Claude Code / Codex / OpenCode"],
+["Roo Code","Agent 编程","closed","VS Code 多模式 Agent 人气之选","2026-05-15 关停，替代 Kilo Code"],
+["Continue","Agent 编程","closed","开源 IDE 助手与规则生态","被 Cursor（现 Grok Build）收购后停运"],
+["文心快码 Comate（百度）","Agent 编程","cooled","国产 AI 编程助手早期主力","企业版保留，个人选型看 Trae / CodeBuddy / Qoder CN"],
+["GPT4All","本地推理","cooled","桌面本地跑模型的启蒙工具","非维护模式，替代 Jan / LM Studio"],
+["text-generation-webui（TextGen）","本地推理","cooled","本地模型 Web UI 的老牌全能选手","迭代放缓；现用 Ollama / LM Studio / llama.cpp"],
+["GPTQ 量化","本地推理","cooled","GPU 权重量化的早期主流格式","被 AWQ / FP8 取代，本地桌面走 GGUF"],
+["Originality.ai","AI 检测","cooled","AI 内容检测的早期商业代表","口径冲突，不推荐；现看 Pangram 与标准政策层"]
+];
+var ARCHIVE_STATUS={closed:"已关停",retired:"已退役",merged:"已改名/并入",cooled:"已降温",research:"研究预览"};
+
+var TREND=[
+"全模态原生 Agent：Qwen-Omni 一类模型从「感知 + 对话」走向长程多模态任务（视频剪辑、长音视频翻译、音乐条件生成），音频 / 视频理解与 Agent 执行合流。",
+"个人常驻 Agent 品类成型：OpenClaw 定义品类、Hermes 自学习技能、大厂个人版跟进；权限与技能供应链安全成为选型第一项。",
+"协议层收敛：MCP 捐基金会、SKILL.md 跨工具、AGENTS.md 成共同说明书——工具在换，协议与技能资产可迁移。",
+"文档解析 VLM 化：小尺寸文档 VLM（PaddleOCR-VL / GLM-OCR / MinerU2.5-Pro 级）精度超过传统管线，管线只留低成本兜底。",
+"翻译 LLM 化完成：传统 NMT 退到低价跑量与私有化角落，术语干预与风格控制成为翻译模型的新卖点。",
+"标识代替检测：C2PA 溯源 + SynthID 水印 + 中欧标识法规，合规重心从「测出 AI」转到「标明 AI」。",
+"开源权重两极分化：万亿级旗舰自定义许可（营收 / MaaS 条款），单机档 MIT / Apache 2.0 干净到底——选型先看条款再看跑分。"
+];
+var WATCH=[
+"DeepSeek V4-Pro 价格口径：两源不一致，官网牌价待复核，核实前不写死。",
+"百度文心旗舰闭源档：ERNIE 5.5 Flash 开源档已入表，旗舰闭源型号与价格待核。",
+"阶跃 Step 5 精确上下文长度：只确认百万级，精确值待官网文档。",
+"GLM-5.4 权重开放状态：循环架构试验代，权重是否开放待确认。",
+"Gemini 4 Hydrogen 后继 Helium：已有发布消息，规格与价格待与官网对齐后再入旗舰表。",
+"豆包 Seed 2.2 Preview 转正时间：Preview 不等于正式可用，转正后更新国内旗舰行。",
+"Zed / Warp / Amp / Augment：Agent 编程观察名单，主流度与国内可用性待核后再入表。",
+"Audio Flamingo 3 等非商用权重：只作效果参照，商用许可变化时再评估。"
+];
+
+var DECIDE=[
+["写脚本 / 分镜 / 驱动工作流，要最聪明的大脑","LLM 旗舰：Opus 5.5 / GPT-6.3 第一梯队，日常 Sol / Sonnet 5.5","#latest"],
+["录音、会议、口播转文字（中文）","ASR：FunASR / Qwen3-ASR 本地，流式上火山豆包语音","#cat-asr"],
+["PDF / 扫描件批量转 Markdown 建知识库","OCR 与文档解析：MinerU / Docling / PaddleOCR-VL","#cat-ocr"],
+["看图、看视频、听音乐理解内容","多模态理解：Qwen-Omni / Gemini 旗舰，音乐理解靠音频大模型","#cat-multi"],
+["让机器人看懂场景并动手执行","具身智能（VLA）：开源先看 GR00T / OpenVLA / 紫东太初，闭源只作上限参照","#cat-embodied"],
+["论文合同翻译 / 大批量字幕翻译","机器翻译：DeepL 专业，Qwen-MT 术语，豆包低价","#cat-translate"],
+["为资料库做可检索问答","Embedding / RAG：Qwen3-Embedding 或 BGE-M3 + 重排 + Qdrant","#cat-embed"],
+["让 Agent 写代码、跑完整任务","Agent 编程：Claude Code / Codex / OpenCode，先对改名","#cat-agent"],
+["在本地机器上运行开源模型","本地推理：Qwen4-35B-A3B + Ollama / LM Studio，先算显存账","#cat-local"],
+["查资料要带出处 / 基于自有材料研究","AI 搜索：秘塔 / Perplexity 带引用，NotebookLM 定源","#cat-search"],
+["发作品前确认 AI 标识合规","AI 检测与水印：标识办法 + C2PA，先标明再发布","#cat-detect"]
+];
+
+/* ===== 类目独立视图：首页 / 类目 / 搜索结果 / 专题 ===== */
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+var ORIGIN_LABEL={cn:"国内",global:"海外",oss:"开源"};
+var ORIGIN_NAME={all:"全部",cn:"国内",global:"海外",oss:"开源",warn:"商用注意"};
+var WARN_RE=/商用|非商用|许可证|LICENSE|许可|条款|营收|私有化|MaaS/;
+var PAGE_SIZE=15;
+var OV_DESC={
+  latest:"海外 / 国内 / 开源权重三档旗舰，只记主力一档",
+  asr:"音频转文字，中文优先国产开源",
+  ocr:"逐字识别到整页理解，批量转 Markdown",
+  multi:"看图、看视频、听音频与音乐理解",
+  embodied:"感知真实世界并输出动作，VLA 机器人基础模型",
+  translate:"DeepL 专业、Qwen-MT 术语、豆包低价",
+  embed:"向量海选 + 重排终审，给资料库做问答",
+  agent:"调度 Agent 与编码工具，改名收购频繁",
+  local:"本地运行开源模型，先算显存账",
+  search:"带引用查资料、基于自有材料研究",
+  office:"文档表格 PPT 生成，先大纲后排版",
+  detect:"标识与溯源标准，发作品前看合规"
+};
+var SPECIALS={
+  decide:{name:"按任务选工具",desc:"11 个场景，点一个直达对应类目",color:"#3155b5"},
+  combo:{name:"选型速览（最小组合）",desc:"大脑、本地、听懂、看懂、译通五层",color:"#0e7a5f"},
+  clarify:{name:"先把几个易混的名字说清",desc:"ASR / OCR / Embedding / 改名等 6 条",color:"#9a4a08"},
+  archive:{name:"曾经主流 / 已退场与降温",desc:"保留记录，标清现状与今天的替代",color:"#57534e"},
+  trend:{name:"趋势观察",desc:"方向已明确、未入主流表的变化",color:"#0369a1"},
+  watchlist:{name:"待核实观察名单",desc:"只记名称与待核原因，不下结论",color:"#be185d"},
+  changelog:{name:"更新日志",desc:"日期、条目与依据来源",color:"#7c3aed"},
+  sources:{name:"来源（2026-12-21 快照）",desc:"各板块依据的公开来源链接",color:"#854d0e"}
+};
+var GROUPS=[
+  {name:"核心类目",items:["latest"].concat(CATS.map(function(c){return c.id;}))},
+  {name:"选型与参考",items:["decide","combo","clarify"]},
+  {name:"记录与观察",items:["archive","trend","watchlist","changelog","sources"]}
+];
+function isCat(id){return id==="latest"||CATS.some(function(c){return c.id===id;});}
+function itemName(id){
+  if(id==="latest")return "LLM 旗舰";
+  var c=CATS.filter(function(x){return x.id===id;})[0];
+  return c?c.name:SPECIALS[id].name;
+}
+function itemDesc(id){return isCat(id)?OV_DESC[id]:SPECIALS[id].desc;}
+function itemColor(id){
+  if(id==="latest")return "#3155b5";
+  var c=CATS.filter(function(x){return x.id===id;})[0];
+  return c?c.color:SPECIALS[id].color;
+}
+function itemTotal(id){
+  if(id==="latest")return LLM.length;
+  if(isCat(id))return TOOLS.filter(function(t){return t[0]===id;}).length;
+  if(id==="archive")return ARCHIVE.length;
+  if(id==="trend")return TREND.length;
+  if(id==="watchlist")return WATCH.length;
+  if(id==="decide")return DECIDE.length;
+  if(id==="clarify")return 6;
+  if(id==="combo")return 5;
+  if(id==="changelog")return document.getElementById("tpl-changelog").content.querySelectorAll(".entry").length;
+  if(id==="sources")return document.getElementById("tpl-sources").content.querySelectorAll("li").length;
+  return 0;
+}
+
+/* ---- 状态与 hash 路由 ---- */
+var state={view:"home",id:null,q:"",o:"all"};
+var aState={s:"all"};
+var showAll={};
+var viewMode=(window.innerWidth<=760?"list":"card");
+var compareSel=[],cmpMsg="",expandedKeys={};
+var CMP_COLORS=["#3155b5","#c2410c","#0e7a5f"];
+var scrollPos={};
+var expectedHash=null,pendingScroll=0,internalDepth=0;
+function routeKey(){return state.view+(state.id?":"+state.id:"")+(state.q?"?q="+state.q:"");}
+function hashFor(view,id,q,o){
+  var parts=[];
+  if(view==="compare")parts.push("compare");
+  else if(view==="cat")parts.push("cat="+encodeURIComponent(id));
+  else if(view==="special")parts.push("view="+encodeURIComponent(id));
+  else if(view==="home")parts.push("home");
+  if(q)parts.push("q="+encodeURIComponent(q));
+  if(o&&o!=="all")parts.push("o="+encodeURIComponent(o));
+  return "#"+parts.join("&");
+}
+function navigate(view,id,opts){
+  opts=opts||{};
+  var q=opts.q!==undefined?opts.q:state.q;
+  var o=opts.o!==undefined?opts.o:state.o;
+  var h=hashFor(view,id,q,o);
+  if(h===location.hash){applyRoute(opts.scroll||0);return;}
+  expectedHash=h;pendingScroll=opts.scroll||0;
+  if(opts.replace)history.replaceState(null,"",h);
+  else{internalDepth++;location.hash=h;}
+  if(opts.replace)applyRoute(pendingScroll);
+}
+window.addEventListener("hashchange",function(){
+  if(expectedHash===location.hash){expectedHash=null;applyRoute(pendingScroll);return;}
+  /* 返回键回首页时保留搜索词与筛选状态 */
+  var r=parseHash();
+  if(r.view==="home"&&(!r.q&&state.q||r.o==="all"&&state.o!=="all")){
+    history.replaceState(null,"",hashFor("home",null,r.q||state.q,r.o!=="all"?r.o:state.o));
+  }
+  applyRoute(null);
+});
+function parseHash(){
+  var h=location.hash.replace(/^#/,"");
+  var params={};
+  h.split("&").forEach(function(kv){
+    var i=kv.indexOf("=");
+    if(i>0)params[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1));
+  });
+  var q=params.q||"",o=ORIGIN_NAME[params.o]?params.o:"all";
+  if(h==="compare"||h.indexOf("compare&")===0)return {view:"compare",id:null,q:q,o:o};
+  if(params.cat&&isCat(params.cat))return {view:"cat",id:params.cat,q:q,o:o};
+  if(params.view&&SPECIALS[params.view])return {view:"special",id:params.view,q:q,o:o};
+  if(h==="home"||h.indexOf("home&")===0)return {view:"home",id:null,q:q,o:o};
+  if(q)return {view:"search",id:null,q:q,o:o};
+  return {view:"home",id:null,q:q,o:o};
+}
+function applyRoute(scroll){
+  var r=parseHash();
+  state.view=r.view;state.id=r.id;state.q=r.q;state.o=r.o;
+  var input=document.getElementById("q");
+  if(input.value.trim().toLowerCase()!==state.q)input.value=state.q;
+  render();
+  var y=(scroll===null||scroll===undefined)?(scrollPos[routeKey()]||0):scroll;
+  window.scrollTo(0,y);
+}
+window.addEventListener("scroll",function(){
+  scrollPos[routeKey()]=window.scrollY;
+  document.getElementById("toTop").classList.toggle("show",window.scrollY>700);
+},{passive:true});
+
+/* ---- 匹配与高亮 ---- */
+function filtering(){return !!(state.q||state.o!=="all");}
+function matchesQ(text){return !state.q||text.toLowerCase().indexOf(state.q)>-1;}
+function llmHit(m){
+  if(state.o==="warn"){if(!WARN_RE.test(m[5]+" "+m[6]))return false;}
+  else if(state.o!=="all"&&m[3]!==state.o)return false;
+  return matchesQ(m[1]+" "+m[2]+" "+m[4]+" "+m[5]+" "+m[6]);
+}
+function toolHit(t){
+  if(state.o==="warn"){if(!WARN_RE.test(t[3]+" "+t[4]+" "+t[5]))return false;}
+  else if(state.o!=="all"&&t[2]!==state.o)return false;
+  return matchesQ(t[1]+" "+t[3]+" "+t[4]+" "+t[5]);
+}
+function archiveHit(a){return matchesQ(a[0]+" "+a[1]+" "+a[3]+" "+a[4]);}
+function catHits(id){
+  if(id==="latest")return LLM.filter(llmHit).length;
+  if(isCat(id))return TOOLS.filter(function(t){return t[0]===id&&toolHit(t);}).length;
+  if(id==="archive")return ARCHIVE.filter(archiveHit).length;
+  return itemTotal(id);
+}
+function richInto(node,text){
+  if(!state.q){node.appendChild(document.createTextNode(text));return node;}
+  var low=text.toLowerCase(),i=0,idx;
+  while((idx=low.indexOf(state.q,i))>-1){
+    if(idx>i)node.appendChild(document.createTextNode(text.slice(i,idx)));
+    node.appendChild(el("mark",null,text.slice(idx,idx+state.q.length)));
+    i=idx+state.q.length;
+  }
+  if(i<text.length)node.appendChild(document.createTextNode(text.slice(i)));
+  return node;
+}
+
+/* ---- 筛选控件 ---- */
+function segControl(onPick){
+  var seg=el("div","seg");seg.setAttribute("role","group");
+  seg.setAttribute("aria-label","按来源与商用注意筛选");
+  ["all","cn","global","oss","warn"].forEach(function(o){
+    var b=el("button",state.o===o?"on":null,ORIGIN_NAME[o]);b.type="button";
+    b.addEventListener("click",function(){onPick(o);});
+    seg.appendChild(b);
+  });
+  return seg;
+}
+function setFilter(o){
+  navigate(state.view,state.id,{o:o,replace:true,scroll:window.scrollY});
+}
+function renderFilterPanel(){
+  var panel=document.getElementById("filterPanel");
+  panel.innerHTML="";
+  panel.appendChild(segControl(function(o){
+    panel.classList.remove("show");
+    document.getElementById("filterBtn").setAttribute("aria-expanded","false");
+    setFilter(o);
+  }));
+  var clear=el("button","btn","清空");clear.type="button";
+  clear.disabled=!filtering()&&aState.s==="all";
+  clear.addEventListener("click",clearAll);
+  panel.appendChild(clear);
+}
+function clearAll(){
+  aState.s="all";
+  document.getElementById("filterPanel").classList.remove("show");
+  document.getElementById("filterBtn").setAttribute("aria-expanded","false");
+  navigate("home",null,{q:"",o:"all"});
+}
+
+/* ---- 顶部栏 ---- */
+function renderTopbar(){
+  var inSub=(state.view==="cat"||state.view==="special"||state.view==="compare");
+  document.getElementById("searchRow").style.display=inSub?"none":"flex";
+  document.getElementById("backRow").style.display=inSub?"flex":"none";
+  if(inSub){
+    if(state.view==="compare"){
+      document.getElementById("viewTitle").textContent="对比";
+      document.getElementById("viewCnt").textContent=compareSel.length+" / 3 条";
+    }else{
+      document.getElementById("viewTitle").textContent=itemName(state.id);
+      var hits=catHits(state.id),total=itemTotal(state.id);
+      document.getElementById("viewCnt").textContent=
+        (filtering()&&isCat(state.id))?(hits+" / "+total+" 条"):(total+" 条");
+    }
+  }
+  document.getElementById("clearX").style.display=state.q?"block":"none";
+  var fb=document.getElementById("filterBtn");
+  fb.textContent=state.o==="all"?"筛选 ▾":"筛选·"+ORIGIN_NAME[state.o]+" ▾";
+  fb.classList.toggle("on",state.o!=="all");
+  renderFilterPanel();
+}
+document.getElementById("backBtn").addEventListener("click",function(){
+  if(internalDepth>0){internalDepth--;history.back();}
+  else navigate("home",null,{q:""});
+});
+document.getElementById("searchBtn").addEventListener("click",function(){
+  navigate("search",null,{q:state.q||""});
+  setTimeout(function(){document.getElementById("q").focus();},50);
+});
+document.getElementById("filterBtn").addEventListener("click",function(){
+  var panel=document.getElementById("filterPanel");
+  var show=panel.classList.toggle("show");
+  this.setAttribute("aria-expanded",String(show));
+});
+var qInput=document.getElementById("q");
+qInput.addEventListener("input",function(){
+  var q=qInput.value.trim().toLowerCase();
+  if(q===state.q)return;
+  if(!q){navigate("home",null,{q:"",replace:state.view==="search"});return;}
+  /* 首次输入推入历史，之后替换，返回键一步回首页 */
+  navigate("search",null,{q:q,replace:state.view==="search",scroll:0});
+});
+document.getElementById("clearX").addEventListener("click",function(){
+  navigate("home",null,{q:"",replace:state.view==="search"});
+  qInput.focus();
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="/"&&document.activeElement!==qInput&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+    e.preventDefault();
+    if(state.view==="cat"||state.view==="special")document.getElementById("searchBtn").click();
+    else qInput.focus();
+  }
+});
+document.getElementById("toTop").addEventListener("click",function(){
+  window.scrollTo({top:0,behavior:"smooth"});
+});
+
+/* ---- 左侧栏（桌面） ---- */
+function renderSidebar(){
+  var side=document.getElementById("sidebar");side.innerHTML="";
+  var home=el("button","side-item"+(state.view==="home"?" on":""));home.type="button";
+  home.appendChild(el("span","dot")).style.background="var(--accent)";
+  home.appendChild(document.createTextNode("首页"));
+  home.addEventListener("click",function(){navigate("home",null,{q:""});});
+  side.appendChild(home);
+  GROUPS.forEach(function(g){
+    side.appendChild(el("div","side-group",g.name));
+    g.items.forEach(function(id){
+      var on=(state.view==="cat"||state.view==="special")&&state.id===id;
+      var b=el("button","side-item"+(on?" on":""));b.type="button";
+      var dot=el("span","dot");dot.style.background=itemColor(id);b.appendChild(dot);
+      b.appendChild(document.createTextNode(itemName(id)));
+      var hits=catHits(id),total=itemTotal(id);
+      b.appendChild(el("span","cnt",(filtering()&&(isCat(id)||id==="archive"))?(hits+"/"+total):String(total)));
+      b.addEventListener("click",function(){openItem(id);});
+      side.appendChild(b);
+    });
+  });
+}
+function openItem(id){
+  navigate(isCat(id)?"cat":"special",id,{q:state.q});
+}
+
+
+/* ---- 条目归一化 / 对比 ---- */
+function shortName(n){return n.split("（")[0].trim();}
+function normTool(t){
+  var cat=CATS.filter(function(c){return c.id===t[0];})[0];
+  return {key:"tool:"+TOOLS.indexOf(t),name:t[1],origin:t[2],hot:!!t[6],sub:t[3],
+    suit:t[4],catName:cat?cat.name:t[0],
+    fields:[["定位",t[3]],["最适合",t[4]],["注意",t[5]],
+      ["来源",(ORIGIN_LABEL[t[2]]||t[2])+" · "+(cat?cat.name:t[0])+(t[6]?" · 重点":"")]]};
+}
+function normLLM(m){
+  var g=LLM_GROUPS.filter(function(x){return x.id===m[0];})[0];
+  return {key:"llm:"+LLM.indexOf(m),name:m[1],origin:m[3],hot:!!m[7],
+    sub:m[4]+" · "+m[5],suit:m[6],catName:"LLM 旗舰",
+    fields:[["定位",m[2]+" · "+(g?g.name:"LLM 旗舰")],["强项与入口",m[6]],
+      ["上下文 / 参数",m[4]],["价格量级 / 许可证",m[5]],
+      ["来源",(ORIGIN_LABEL[m[3]]||m[3])+" · LLM 旗舰"+(m[7]?" · 重点":"")]]};
+}
+function normByKey(key){
+  var i=parseInt(key.split(":")[1],10);
+  return key.indexOf("llm:")===0?normLLM(LLM[i]):normTool(TOOLS[i]);
+}
+function toggleCompare(key){
+  var i=compareSel.indexOf(key);
+  if(i>-1){compareSel.splice(i,1);cmpMsg="";}
+  else if(compareSel.length>=3){cmpMsg="最多对比 3 个，先取消一个再选";}
+  else{compareSel.push(key);cmpMsg="";}
+  var y=window.scrollY;render();window.scrollTo(0,y);
+}
+function checkBtn(n){
+  var sel=compareSel.indexOf(n.key)>-1;
+  var b=el("button","cmp-check"+(sel?" sel":""));b.type="button";
+  b.setAttribute("aria-pressed",String(sel));
+  b.setAttribute("aria-label",(sel?"取消对比 ":"加入对比 ")+n.name);
+  b.appendChild(el("span","box","✓"));
+  b.addEventListener("click",function(e){e.stopPropagation();toggleCompare(n.key);});
+  return b;
+}
+function cmpBtn(n){
+  var sel=compareSel.indexOf(n.key)>-1;
+  var b=el("button","cmp-btn"+(sel?" sel":""),sel?"✓ 已加入对比（点此取消）":"+ 加入对比");
+  b.type="button";b.setAttribute("aria-pressed",String(sel));
+  b.addEventListener("click",function(){toggleCompare(n.key);});
+  return b;
+}
+function detailRows(n){
+  var box=el("div","row-detail");
+  n.fields.forEach(function(f){
+    var r=el("div","row"+(f[0]==="注意"?" warn":""));
+    r.appendChild(el("span","lab",f[0]));richInto(r,f[1]);box.appendChild(r);
+  });
+  return box;
+}
+function listRow(n){
+  var open=!!expandedKeys[n.key];
+  var row=el("div","list-row"+(open?" open":""));
+  var head=el("div","list-head");
+  head.appendChild(checkBtn(n));
+  var main=el("button","row-main");main.type="button";
+  main.setAttribute("aria-expanded",String(open));
+  main.setAttribute("aria-label",(open?"收起 ":"展开 ")+n.name+" 详情");
+  var txt=el("span","row-txt");
+  var nameRow=el("span","row-name");
+  richInto(nameRow.appendChild(el("b")),n.name);
+  if(n.hot)nameRow.appendChild(el("span","tag hot-tag","重点"));
+  nameRow.appendChild(el("span","tag "+n.origin,ORIGIN_LABEL[n.origin]||n.origin));
+  txt.appendChild(nameRow);
+  richInto(txt.appendChild(el("span","row-sub")),n.sub);
+  main.appendChild(txt);
+  main.appendChild(el("span","row-chev","›"));
+  main.addEventListener("click",function(){
+    if(expandedKeys[n.key])delete expandedKeys[n.key];else expandedKeys[n.key]=true;
+    var y=window.scrollY;render();window.scrollTo(0,y);
+  });
+  head.appendChild(main);row.appendChild(head);
+  if(open)row.appendChild(detailRows(n));
+  return row;
+}
+function listWrap(norms){
+  var w=el("div","listwrap");
+  norms.forEach(function(n){w.appendChild(listRow(n));});
+  return w;
+}
+function viewBar(){
+  var bar=el("div","viewbar");
+  var seg=el("div","viewseg");seg.setAttribute("role","group");seg.setAttribute("aria-label","视图切换");
+  [["list","列表"],["card","卡片"]].forEach(function(pair){
+    var b=el("button",viewMode===pair[0]?"on":null,pair[1]);b.type="button";
+    b.setAttribute("aria-pressed",String(viewMode===pair[0]));
+    b.addEventListener("click",function(){
+      if(viewMode===pair[0])return;viewMode=pair[0];
+      var y=window.scrollY;render();window.scrollTo(0,Math.min(y,document.body.scrollHeight));
+    });
+    seg.appendChild(b);
+  });
+  bar.appendChild(seg);
+  bar.appendChild(el("span","viewhint","勾选 2–3 条可对比"));
+  return bar;
+}
+function renderCompareBar(){
+  var bar=document.getElementById("cmpBar");bar.innerHTML="";
+  var show=compareSel.length>0&&state.view!=="compare";
+  bar.classList.toggle("show",show);
+  document.body.classList.toggle("cmp-on",show);
+  if(!show)return;
+  var info=el("div","cmp-info");
+  info.appendChild(el("div","cmp-count",cmpMsg||("已选 "+compareSel.length+" / 3"+(compareSel.length<2?" · 再选 1 个":""))));
+  info.appendChild(el("div","cmp-names",
+    compareSel.map(function(k){return shortName(normByKey(k).name);}).join("、")));
+  bar.appendChild(info);
+  var clear=el("button","btn","清空");clear.type="button";
+  clear.addEventListener("click",function(){
+    compareSel=[];cmpMsg="";var y=window.scrollY;render();window.scrollTo(0,y);
+  });
+  bar.appendChild(clear);
+  var go=el("button","btn primary","开始对比");go.type="button";
+  go.disabled=compareSel.length<2;
+  go.addEventListener("click",function(){navigate("compare",null,{});});
+  bar.appendChild(go);
+}
+function conclusionText(items){
+  return items.map(function(n){
+    var suit=(n.suit||"").split("；")[0].split("。")[0].trim();
+    return "选 "+shortName(n.name)+"，如果重点是"+suit;
+  }).join("；")+"。";
+}
+function renderCompare(view){
+  var items=compareSel.map(normByKey);
+  if(items.length<2){
+    view.appendChild(emptyBox("至少勾选 2 条才能对比。回到类目或搜索结果，点条目左侧圆圈勾选。","返回上一页",function(){
+      if(internalDepth>0){internalDepth--;history.back();}else navigate("home",null,{q:""});
+    }));
+    return;
+  }
+  var concl=el("p","cmp-conclusion");
+  concl.appendChild(el("b",null,"结论："));
+  concl.appendChild(document.createTextNode(conclusionText(items)));
+  view.appendChild(concl);
+  var legend=el("div","cmp-legend");
+  items.forEach(function(n,i){
+    var chip=el("span");
+    var dot=el("span","cmp-dot");dot.style.background=CMP_COLORS[i];chip.appendChild(dot);
+    chip.appendChild(document.createTextNode(shortName(n.name)+" · "+n.catName));
+    legend.appendChild(chip);
+  });
+  view.appendChild(legend);
+  var labels=[];
+  items.forEach(function(n){n.fields.forEach(function(f){
+    if(labels.indexOf(f[0])<0)labels.push(f[0]);
+  });});
+  /* 统一「最适合 / 强项与入口」为一段 */
+  var order=["定位","最适合","强项与入口","注意","上下文 / 参数","价格量级 / 许可证","来源"];
+  labels.sort(function(a,b){return order.indexOf(a)-order.indexOf(b);});
+  labels.forEach(function(label){
+    var vals=items.map(function(n){
+      var f=n.fields.filter(function(x){return x[0]===label;})[0];
+      return f?f[1]:null;
+    });
+    if(vals.every(function(v){return v===null;}))return;
+    var sec=el("section","cmp-sec");
+    sec.appendChild(el("h3",null,label));
+    var allSame=vals.every(function(v){return v!==null&&v===vals[0];});
+    if(allSame){
+      var line=el("div","cmp-line");
+      var dots=el("span");dots.style.display="flex";dots.style.gap="4px";dots.style.marginTop="7px";
+      items.forEach(function(n,i){
+        var d=el("span","cmp-dot");d.style.background=CMP_COLORS[i];dots.appendChild(d);
+      });
+      line.appendChild(dots);
+      var body=el("div","cmp-body");
+      var who=el("div","cmp-who","全部相同");who.appendChild(el("span","cmp-same","相同"));
+      body.appendChild(who);
+      body.appendChild(el("div","cmp-val",vals[0]));
+      line.appendChild(body);sec.appendChild(line);
+    }else{
+      items.forEach(function(n,i){
+        var line=el("div","cmp-line");
+        var dot=el("span","cmp-dot");dot.style.background=CMP_COLORS[i];line.appendChild(dot);
+        var body=el("div","cmp-body");
+        var who=el("div","cmp-who",shortName(n.name));
+        if(vals[i]!==null&&vals.filter(function(v){return v===vals[i];}).length>1)
+          who.appendChild(el("span","cmp-same","与另一条相同"));
+        body.appendChild(who);
+        body.appendChild(el("div","cmp-val",vals[i]===null?"未单独记录":vals[i]));
+        line.appendChild(body);sec.appendChild(line);
+      });
+    }
+    view.appendChild(sec);
+  });
+  var back=el("button","cmp-back","← 返回（保留勾选）");back.type="button";
+  back.addEventListener("click",function(){
+    if(internalDepth>0){internalDepth--;history.back();}
+    else navigate("home",null,{q:""});
+  });
+  view.appendChild(back);
+}
+
+/* ---- 卡片 ---- */
+function toolCard(t){
+  var card=el("article","card"+(t[6]?" hot":""));
+  var top=el("div","top");richInto(top.appendChild(el("h3")),t[1]);
+  var tags=el("div","tags");
+  if(t[6])tags.appendChild(el("span","tag hot-tag","重点"));
+  tags.appendChild(el("span","tag "+t[2],ORIGIN_LABEL[t[2]]||t[2]));
+  top.appendChild(tags);card.appendChild(top);
+  richInto(card.appendChild(el("p","pos")),t[3]);
+  var r1=el("div","row");r1.appendChild(el("span","lab","最适合"));richInto(r1,t[4]);card.appendChild(r1);
+  var r2=el("div","row warn");r2.appendChild(el("span","lab","注意"));richInto(r2,t[5]);card.appendChild(r2);
+  card.appendChild(cmpBtn(normTool(t)));
+  return card;
+}
+function archiveCard(a){
+  var card=el("article","acard");
+  var top=el("div","top");richInto(top.appendChild(el("h3")),a[0]);
+  top.appendChild(el("span","cat-tag",a[1]));card.appendChild(top);
+  card.appendChild(el("span","status s-"+a[2],ARCHIVE_STATUS[a[2]]||a[2]));
+  richInto(card.appendChild(el("p","why")),a[3]);
+  var now=el("div","now");now.appendChild(el("span","lab","今天用"));richInto(now,a[4]);
+  card.appendChild(now);
+  return card;
+}
+function llmTable(rows){
+  var table=el("table","mtable");
+  var thead=el("thead");var htr=el("tr");
+  ["模型","上下文 / 参数","价格量级 / 许可证","强项与入口"].forEach(function(h){htr.appendChild(el("th",null,h));});
+  thead.appendChild(htr);table.appendChild(thead);
+  var tbody=el("tbody");
+  rows.forEach(function(m){
+    var tr=el("tr");
+    var td0=el("td");td0.appendChild(checkBtn(normLLM(m)));richInto(td0,m[1]);
+    var vend=el("span","vend");richInto(vend,m[2]);
+    vend.appendChild(el("span","pill "+m[3],ORIGIN_LABEL[m[3]]||m[3]));
+    if(m[7])vend.appendChild(el("span","pill","重点"));
+    td0.appendChild(vend);tr.appendChild(td0);
+    var td1=richInto(el("td"),m[4]);td1.setAttribute("data-l","上下文 / 参数");tr.appendChild(td1);
+    var td2=richInto(el("td"),m[5]);td2.setAttribute("data-l","价格量级 / 许可证");tr.appendChild(td2);
+    var td3=richInto(el("td"),m[6]);td3.setAttribute("data-l","强项与入口");tr.appendChild(td3);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  return table;
+}
+function showAllBtn(key,total){
+  var b=el("button","showall",showAll[key]
+    ?"收起至前 "+PAGE_SIZE+" 条"
+    :"显示全部 "+total+" 条（还有 "+(total-PAGE_SIZE)+" 条）");
+  b.type="button";
+  b.addEventListener("click",function(){
+    if(showAll[key])delete showAll[key];else showAll[key]=true;
+    render();window.scrollTo(0,scrollPos[routeKey()]||0);
+  });
+  return b;
+}
+function emptyBox(text,btnLabel,onClick){
+  var box=el("div","empty",text);
+  if(btnLabel){
+    box.appendChild(el("br"));
+    var b=el("button",null,btnLabel);b.type="button";
+    b.addEventListener("click",onClick);box.appendChild(b);
+  }
+  return box;
+}
+function toolbar(){
+  var wrap=el("div");
+  var bar=el("div","toolbar");
+  if(state.q){
+    var chip=el("button","qchip");chip.type="button";
+    chip.appendChild(document.createTextNode("关键词「"+state.q+"」"));
+    chip.appendChild(el("span","x","✕"));
+    chip.setAttribute("aria-label","清除关键词");
+    chip.addEventListener("click",function(){
+      navigate(state.view,state.id,{q:"",replace:true,scroll:0});
+    });
+    bar.appendChild(chip);
+  }
+  bar.appendChild(segControl(setFilter));
+  wrap.appendChild(bar);
+  wrap.appendChild(viewBar());
+  return wrap;
+}
+
+/* ---- 首页视图 ---- */
+function renderHome(view){
+  var head=el("div");
+  head.appendChild(el("div","kicker","理解翻译图谱 · 快照 2026-12-21"));
+  head.appendChild(el("h1",null,"理解翻译与大模型全景"));
+  var lede=el("p","lede");
+  lede.appendChild(el("b",null,"读懂内容再转换"));
+  lede.appendChild(document.createTextNode("：LLM 是大脑，ASR / OCR / 多模态听懂看懂，具身模型感知真实世界并行动，翻译译通，Embedding 找准。"));
+  head.appendChild(lede);
+  var meta=el("div","meta");
+  var link=el("a",null,"← 生成制作类图谱");
+  link.href="../shi-pin-zhi-zuo-ruan-jian-yu-ping-tai-fen-lei/";
+  meta.appendChild(link);
+  meta.appendChild(el("span",null,(CATS.length+1)+" 大类 · "+(TOOLS.length+LLM.length)+" 条 · 保留 "+ARCHIVE.length+" 条"));
+  var price=el("span","price-meta","价格只写量级，以官网为准");meta.appendChild(price);
+  head.appendChild(meta);
+  var legend=el("div","legend");
+  legend.appendChild(el("span","tag hot-tag","重点"));
+  legend.appendChild(el("p",null,"重点 = 该类目当前主流代表、选型时优先看的条目。标准：公开横评与官方信息中反复出现的主流工具，或选型结论推荐成员；每类 1-4 条，无单一优先项的类目不标。依据 2026-12-21 公开检索快照（厂商官方发布、横评、聚合清单交叉核对），出处见来源区；后续调整在更新日志记依据。"));
+  head.appendChild(legend);
+  view.appendChild(head);
+  if(filtering()){
+    var sl=el("p","statusline");
+    var bits=[];
+    if(state.q)bits.push("搜索词「"+state.q+"」");
+    if(state.o!=="all")bits.push("筛选："+ORIGIN_NAME[state.o]);
+    sl.appendChild(document.createTextNode("已保留"+bits.join(" · ")+"，入口计数为命中 / 全部；编辑搜索框继续搜索，点 ✕ 清除。"));
+    view.appendChild(sl);
+  }
+  GROUPS.forEach(function(g){
+    view.appendChild(el("div","grouphead",g.name));
+    var list=el("div","entries");
+    g.items.forEach(function(id){
+      var b=el("button","entry");b.type="button";
+      var dot=el("span","dot");dot.style.background=itemColor(id);b.appendChild(dot);
+      var main=el("span","emain");
+      main.appendChild(el("b",null,itemName(id)));
+      main.appendChild(el("p",null,itemDesc(id)));
+      b.appendChild(main);
+      var hits=catHits(id),total=itemTotal(id);
+      b.appendChild(el("span","cnt",
+        (filtering()&&(isCat(id)||id==="archive"))?(hits+" / "+total+" 条"):(total+" 条")));
+      b.appendChild(el("span","chev","›"));
+      b.addEventListener("click",function(){openItem(id);});
+      list.appendChild(b);
+    });
+    view.appendChild(list);
+  });
+}
+
+/* ---- 类目视图 ---- */
+function renderCat(view){
+  var id=state.id;
+  if(id==="latest"){
+    view.appendChild(el("p","catdesc",
+      "不追排行榜，只记每家当前主力一档：版本、上下文、价格量级（每百万 token 输入 / 输出）、强项、入口。1M 上下文已是旗舰标配，差异在价格、工具调用与入口。价格易变，以官网为准；标「待核」的不要据此下单。"));
+    view.appendChild(toolbar());
+    var shown=0,totalHits=0;
+    var groups=LLM_GROUPS.map(function(g){
+      var rows=LLM.filter(function(m){return m[0]===g.id&&llmHit(m);});
+      totalHits+=rows.length;return {g:g,rows:rows};
+    });
+    if(!totalHits){view.appendChild(emptyBox("这一类没有匹配条目。换个关键词，或清掉筛选。","清空搜索与筛选",clearAll));return;}
+    var limit=filtering()||showAll.latest?Infinity:PAGE_SIZE;
+    groups.forEach(function(gr){
+      if(!gr.rows.length||shown>=limit)return;
+      var vis=gr.rows.slice(0,limit-shown);shown+=vis.length;
+      view.appendChild(el("h3","subh",gr.g.name+"（"+gr.rows.length+"）"));
+      view.appendChild(el("p","subh-note",gr.g.note));
+      view.appendChild(viewMode==="list"?listWrap(vis.map(normLLM)):llmTable(vis));
+    });
+    if(!filtering()&&totalHits>PAGE_SIZE)view.appendChild(showAllBtn("latest",totalHits));
+    var verdict=el("div","verdict");
+    verdict.appendChild(el("b",null,"编程 / Agent 选型："));
+    verdict.appendChild(document.createTextNode("长程编码第一梯队 Claude Opus 5.5 与 GPT-6.3 Astra；前端 GPT-6.3 领先；日常修复 Sonnet 5.5 / GPT-6.2 Sol；性价比 Gemini 4 Neon，国内 GLM-5.2 稳态主力、GLM-5.3-Flash 做子代理批处理；便宜跑量 DeepSeek V4.1-Flash / Haiku 5.5；开源编码质量 Kimi K3.1 Pro 最高、条款 DeepSeek 最干净、本地 Qwen4-35B-A3B。"));
+    verdict.appendChild(el("br"));
+    verdict.appendChild(el("b",null,"显存标尺："));
+    verdict.appendChild(document.createTextNode("4-bit 量化约 0.55–0.65GB / 十亿总参（MoE 按总参占显存、按激活参出速度），再给 KV 缓存留余量。"));
+    view.appendChild(verdict);
+    return;
+  }
+  var cat=CATS.filter(function(c){return c.id===id;})[0];
+  view.appendChild(el("p","catdesc",cat.desc));
+  if(id==="embodied"){
+    var cross=el("p","note");
+    cross.style.marginTop="-6px";cross.style.marginBottom="14px";
+    cross.appendChild(document.createTextNode("相邻方向：世界模型在生成制作空间——它模拟、预测世界怎么变；本类感知真实世界并输出动作。"));
+    var cl=el("a",null,"去生成制作空间看世界模型 ↗");
+    cl.href="../shi-pin-zhi-zuo-ruan-jian-yu-ping-tai-fen-lei/#cat=world";
+    cl.style.color="var(--accent)";cl.style.fontWeight="700";
+    cross.appendChild(cl);
+    view.appendChild(cross);
+  }
+  view.appendChild(toolbar());
+  var items=TOOLS.filter(function(t){return t[0]===id&&toolHit(t);});
+  if(!items.length){view.appendChild(emptyBox("这一类没有匹配条目。换个关键词，或清掉筛选。","清空搜索与筛选",clearAll));return;}
+  var vis=(filtering()||showAll[id])?items:items.slice(0,PAGE_SIZE);
+  if(viewMode==="list"){view.appendChild(listWrap(vis.map(normTool)));}
+  else{
+    var grid=el("div","grid");
+    vis.forEach(function(t){grid.appendChild(toolCard(t));});
+    view.appendChild(grid);
+  }
+  if(!filtering()&&items.length>PAGE_SIZE)view.appendChild(showAllBtn(id,items.length));
+}
+
+/* ---- 搜索结果视图 ---- */
+function renderSearch(view){
+  var llmRows=LLM.filter(llmHit);
+  var toolTotal=0,archRows=ARCHIVE.filter(archiveHit);
+  var perCat=CATS.map(function(c){
+    var items=TOOLS.filter(function(t){return t[0]===c.id&&toolHit(t);});
+    toolTotal+=items.length;return {cat:c,items:items};
+  });
+  var trendHits=TREND.filter(matchesQ),watchHits=WATCH.filter(matchesQ);
+  var main=llmRows.length+toolTotal,total=LLM.length+TOOLS.length;
+  var sl=el("p","statusline");
+  sl.appendChild(document.createTextNode("关键词「"+state.q+"」"));
+  if(state.o!=="all")sl.appendChild(document.createTextNode(" · 筛选："+ORIGIN_NAME[state.o]));
+  sl.appendChild(document.createTextNode(" — 主流命中 "));
+  sl.appendChild(el("b",null,main+" / "+total+" 条"));
+  sl.appendChild(document.createTextNode("（LLM "+llmRows.length+" + 工具 "+toolTotal+"）"));
+  if(archRows.length)sl.appendChild(document.createTextNode("，保留区另有 "+archRows.length+" 条"));
+  view.appendChild(sl);
+  view.appendChild(toolbar());
+  if(!main&&!archRows.length&&!trendHits.length&&!watchHits.length){
+    view.appendChild(emptyBox("没有匹配的条目。换个关键词，或清掉筛选看看全部。","清空搜索与筛选",clearAll));
+    return;
+  }
+  function groupHead(id,count){
+    var h=el("button","hithead");h.type="button";
+    var dot=el("span","dot");dot.style.background=itemColor(id);h.appendChild(dot);
+    h.appendChild(el("b",null,itemName(id)));
+    h.appendChild(el("span","cnt",count+" 条"));
+    h.appendChild(el("span","go","进入这一类 →"));
+    h.addEventListener("click",function(){openItem(id);});
+    return h;
+  }
+  if(llmRows.length){
+    var sec=el("section","hitgroup");
+    sec.appendChild(groupHead("latest",llmRows.length));
+    LLM_GROUPS.forEach(function(g){
+      var rows=llmRows.filter(function(m){return m[0]===g.id;});
+      if(!rows.length)return;
+      sec.appendChild(el("h3","subh",g.name+"（"+rows.length+"）"));
+      sec.appendChild(viewMode==="list"?listWrap(rows.map(normLLM)):llmTable(rows));
+    });
+    view.appendChild(sec);
+  }
+  perCat.forEach(function(pc){
+    if(!pc.items.length)return;
+    var sec=el("section","hitgroup");
+    sec.appendChild(groupHead(pc.cat.id,pc.items.length));
+    if(viewMode==="list"){sec.appendChild(listWrap(pc.items.map(normTool)));}
+    else{
+      var grid=el("div","grid");
+      pc.items.forEach(function(t){grid.appendChild(toolCard(t));});
+      sec.appendChild(grid);
+    }
+    view.appendChild(sec);
+  });
+  if(archRows.length){
+    var asec=el("section","hitgroup");
+    asec.appendChild(groupHead("archive",archRows.length));
+    var agrid=el("div","grid");
+    archRows.forEach(function(a){agrid.appendChild(archiveCard(a));});
+    asec.appendChild(agrid);
+    view.appendChild(asec);
+  }
+  [["trend",trendHits],["watchlist",watchHits]].forEach(function(pair){
+    if(!pair[1].length)return;
+    var sec=el("section","hitgroup");
+    sec.appendChild(groupHead(pair[0],pair[1].length));
+    var ul=el("ul","plain");
+    pair[1].forEach(function(t){richInto(ul.appendChild(el("li")),t);});
+    sec.appendChild(ul);
+    view.appendChild(sec);
+  });
+}
+
+/* ---- 专题视图 ---- */
+function renderSpecial(view){
+  var id=state.id;
+  if(id==="decide"){
+    view.appendChild(el("p","catdesc","点一个场景，直接进入对应类目。理解翻译没有「最强」，只有「这一环最顺手、数据不出域」。"));
+    var box=el("div","decide");
+    DECIDE.forEach(function(d){
+      var b=el("button");b.type="button";
+      b.appendChild(el("b",null,d[0]));
+      b.appendChild(el("span",null,d[1]));
+      b.appendChild(el("span","go","去这一类 →"));
+      b.addEventListener("click",function(){openItem(d[2].slice(1).replace(/^cat-/,""));});
+      box.appendChild(b);
+    });
+    view.appendChild(box);return;
+  }
+  if(id==="archive"){
+    view.appendChild(el("p","catdesc","曾经主流、现在退场 / 改名 / 降温的模型与工具，不剔除、只降档：标清曾经为什么主流、现在什么状态、今天用什么替代。这一区不混进当前主流推荐。全局搜索同样能搜到这里。"));
+    var chips=el("div","archive-chips");
+    chips.setAttribute("role","group");chips.setAttribute("aria-label","按现状筛选");
+    function chip(label,val){
+      var b=el("button",aState.s===val?"on":null,label);b.type="button";
+      b.addEventListener("click",function(){aState.s=val;render();});
+      chips.appendChild(b);
+    }
+    chip("全部现状","all");
+    Object.keys(ARCHIVE_STATUS).forEach(function(k){
+      if(ARCHIVE.some(function(a){return a[2]===k;}))chip(ARCHIVE_STATUS[k],k);
+    });
+    view.appendChild(chips);
+    var hits=ARCHIVE.filter(function(a){
+      return (aState.s==="all"||a[2]===aState.s)&&archiveHit(a);
+    });
+    view.appendChild(el("p","count","保留区 "+hits.length+" / "+ARCHIVE.length+" 条（不入主流统计）"));
+    if(!hits.length){view.appendChild(emptyBox("保留区没有匹配的记录，换个关键词或清掉状态筛选试试。"));return;}
+    var grid=el("div","grid");
+    hits.forEach(function(a){grid.appendChild(archiveCard(a));});
+    view.appendChild(grid);return;
+  }
+  if(id==="trend"||id==="watchlist"){
+    view.appendChild(el("p","catdesc",id==="trend"
+      ?"方向已明确、但尚未达到主流表收录标准的变化。"
+      :"只记名称与待核原因，不写死数字、不下结论。核实前不要据此选型或订阅。"));
+    var ul=el("ul","plain");
+    (id==="trend"?TREND:WATCH).forEach(function(t){richInto(ul.appendChild(el("li")),t);});
+    view.appendChild(ul);return;
+  }
+  var tpl=document.getElementById("tpl-"+id);
+  if(tpl){
+    var wrap=el("div",id==="clarify"?"clarify":id);
+    wrap.appendChild(tpl.content.cloneNode(true));
+    view.appendChild(wrap);
+  }
+}
+
+/* ---- 总渲染 ---- */
+function render(){
+  renderTopbar();
+  renderSidebar();
+  var view=document.getElementById("view");
+  view.innerHTML="";
+  if(state.view==="home")renderHome(view);
+  else if(state.view==="cat")renderCat(view);
+  else if(state.view==="search")renderSearch(view);
+  else if(state.view==="compare")renderCompare(view);
+  else renderSpecial(view);
+  renderCompareBar();
+  document.title=(state.view==="home"?"理解翻译与大模型"
+    :state.view==="search"?("搜索「"+state.q+"」 · 理解翻译与大模型")
+    :state.view==="compare"?"对比 · 理解翻译与大模型"
+    :itemName(state.id)+" · 理解翻译与大模型");
+}
+applyRoute(0);
+</script>
+</body>
+</html>

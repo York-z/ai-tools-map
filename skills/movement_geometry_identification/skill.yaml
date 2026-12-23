@@ -1,0 +1,11 @@
+name: "movement_geometry_identification"
+title: "Identify a Movement From Its Geometry"
+description: "Identify a movement the user describes in their own words from its joint geometry before naming it, so internal and external rotation and similar direction pairs are not reversed or mapped onto a familiar exercise."
+category: "Health and fitness"
+include_in_prompt: false
+amends:
+  skill: workout_planning
+  reviewed_revision: 50015f8b3102871c51d41d437e164a92e9d3951aa1c94b98ed7c7dfcc409e862
+skill_improvement:
+  managed: true
+  status: active
